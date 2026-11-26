@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 120 120">
+<path d="M26 16a10 10 0 1 0 10 14 8 8 0 0 1-10-14Z" fill="#FFE08A" stroke="#1B1640" stroke-width="2" stroke-linejoin="round"/>
+<path transform="translate(100 20) scale(0.9)" d="M0-7 1.8-1.8 7 0 1.8 1.8 0 7-1.8 1.8-7 0-1.8-1.8Z" fill="#fff" stroke="#1B1640" stroke-width="1.6" stroke-linejoin="round"/><path transform="translate(14 48) scale(0.6)" d="M0-7 1.8-1.8 7 0 1.8 1.8 0 7-1.8 1.8-7 0-1.8-1.8Z" fill="#fff" stroke="#1B1640" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="M10 101h100" stroke="#1B1640" stroke-width="2.5" stroke-linecap="round"/>
+<g stroke="#1B1640" stroke-width="2.5" stroke-linejoin="round">
+<rect x="30" y="30" width="60" height="71" rx="6" fill="#0E9F9A"/>
+<rect x="42" y="19" width="36" height="13" rx="4" fill="#FF4FA3"/>
+<rect x="38" y="40" width="10" height="11" rx="2" fill="#FFE08A"/><rect x="55" y="40" width="10" height="11" rx="2" fill="#0B6F6B"/><rect x="72" y="40" width="10" height="11" rx="2" fill="#FFE08A"/><rect x="38" y="57" width="10" height="11" rx="2" fill="#0B6F6B"/><rect x="55" y="57" width="10" height="11" rx="2" fill="#FFE08A"/><rect x="72" y="57" width="10" height="11" rx="2" fill="#FFE08A"/>
+<path d="M51 101V86a9 9 0 0 1 18 0v15" fill="#FFD27A"/>
+</g>
+<text x="60" y="29" text-anchor="middle" font-size="7.5" font-weight="800" fill="#fff" font-family="sans-serif" letter-spacing="1">HOTEL</text>
+<g transform="rotate(-14 94 82)"><rect x="80" y="72" width="30" height="20" rx="4" fill="#FFD27A" stroke="#1B1640" stroke-width="2.5"/><rect x="81" y="76" width="28" height="4" fill="#1B1640"/><text x="103" y="89" text-anchor="middle" font-size="6.5" font-weight="800" fill="#1B1640" font-family="sans-serif">412</text></g></svg>

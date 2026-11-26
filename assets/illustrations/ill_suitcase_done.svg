@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 120 120">
+<ellipse cx="60" cy="110" rx="34" ry="4" fill="#000" opacity=".12"/>
+<path d="M47 34v-9a4 4 0 0 1 4-4h18a4 4 0 0 1 4 4v9" fill="none" stroke="#1B1640" stroke-width="3.5" stroke-linecap="round"/>
+<rect x="24" y="34" width="72" height="68" rx="14" fill="#7CF0B5" stroke="#1B1640" stroke-width="2.5"/>
+<path d="M42 35v66M78 35v66" stroke="#0000001f" stroke-width="6"/>
+<circle cx="36" cy="48" r="6" fill="#FFE08A" stroke="#1B1640" stroke-width="2"/>
+<path transform="translate(84 90) scale(0.8)" d="M0-7 1.8-1.8 7 0 1.8 1.8 0 7-1.8 1.8-7 0-1.8-1.8Z" fill="#fff" stroke="#1B1640" stroke-width="1.6" stroke-linejoin="round"/>
+<circle cx="38" cy="106" r="4" fill="#1B1640"/><circle cx="82" cy="106" r="4" fill="#1B1640"/>
+<path d="M47 66q5-6 10 0M63 66q5-6 10 0" stroke="#1B1640" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M50 74q10 12 20 0Z" fill="#FF6B8B" stroke="#1B1640" stroke-width="2.5" stroke-linejoin="round"/>
+<ellipse cx="45" cy="72" rx="4" ry="2.4" fill="#FF8FB8" opacity=".8"/><ellipse cx="75" cy="72" rx="4" ry="2.4" fill="#FF8FB8" opacity=".8"/></svg>

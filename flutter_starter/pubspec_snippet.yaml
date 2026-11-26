@@ -1,0 +1,50 @@
+# NOTE: versions sirf reference ke liye hain (purane ho sakte hain) — install se pehle pub.dev pe latest stable check karo.
+# Ye block apne pubspec.yaml mein merge karo.
+# Folder "assets/" ko Flutter project root mein copy karo (same structure).
+
+dependencies:
+  flutter_svg: ^2.0.10            # sab icons + illustrations SVG hain
+  google_fonts: ^6.2.1            # Plus Jakarta Sans (ya font files bundle karo)
+  flutter_riverpod: ^2.5.1        # state management (Bloc bhi chalega)
+  go_router: ^14.2.0              # navigation
+  speech_to_text: ^7.0.0          # voice capture (on-device STT, en-IN / hi-IN)
+  flutter_tts: ^4.0.2             # spoken English confirmations + alerts
+  flutter_local_notifications: ^17.2.0   # notifications + full-screen intent
+  timezone: ^0.9.4                # zonedSchedule ke liye
+  android_alarm_manager_plus: ^4.0.3     # exact alarms (Android)
+  permission_handler: ^11.3.1     # mic, notifications, exact alarm, location
+  isar: ^3.1.0                    # local DB (ya hive/drift)
+  isar_flutter_libs: ^3.1.0
+  http: ^1.2.1                    # backend / AI parse API
+  google_sign_in: ^6.2.1          # Google Calendar + Gmail OAuth
+  googleapis: ^13.2.0             # Calendar API
+  flutter_web_auth_2: ^3.1.2      # Slack / Outlook / Notion OAuth (backend ke through)
+  geolocator: ^12.0.0             # Labs: leaving-place detection
+  sensors_plus: ^5.0.1            # Labs: stand-up / motion signal
+  lottie: ^3.1.2                  # optional: mascot animations later
+
+dev_dependencies:
+  flutter_launcher_icons: ^0.13.1
+  flutter_native_splash: ^2.4.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/brand/
+    - assets/icons/
+    - assets/illustrations/
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/brand/app_icon_1024.png"
+  adaptive_icon_background: "#2001BE"
+  adaptive_icon_foreground: "assets/brand/android_adaptive_foreground.png"
+  remove_alpha_ios: true
+
+flutter_native_splash:
+  color: "#2001BE"
+  image: "assets/brand/logo_mark_white.png"
+  android_12:
+    color: "#2001BE"
+    image: "assets/brand/logo_mark_white.png"

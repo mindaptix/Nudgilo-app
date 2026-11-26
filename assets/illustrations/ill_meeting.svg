@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 120 120">
+<g stroke="#1B1640" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M6 80h14v12a4 4 0 0 1-4 4h-6a4 4 0 0 1-4-4Z" fill="#FF8A5B"/><path d="M20 84h3a3 3 0 0 1 0 6h-3" fill="none"/>
+<path d="M10 74c-2-3 2-4 0-7M16 74c-2-3 2-4 0-7" fill="none" stroke-width="2"/>
+<rect x="26" y="28" width="72" height="56" rx="7" fill="#1B1640"/>
+<path d="M18 86h88l-7 9H25Z" fill="#D9D3F2"/>
+</g>
+<rect x="31" y="33" width="62" height="46" rx="4" fill="#9ED8FF"/>
+<circle cx="40" cy="42" r="6" fill="#fff" opacity=".6"/>
+<path d="M43 79c0-10 8-15 19-15s19 5 19 15Z" fill="#5B3DF5"/>
+<rect x="58" y="57" width="8" height="9" fill="#C68B5E"/>
+<circle cx="62" cy="51" r="11" fill="#C68B5E"/>
+<path d="M51 50c-1-8 5-12 11-12s12 4 11 11c-3-3-8-4-12-3-4 1-7 2-10 4Z" fill="#2A1B12"/>
+<circle cx="58" cy="52.5" r="1.7" fill="#1B1640"/><circle cx="66" cy="52.5" r="1.7" fill="#1B1640"/>
+<path d="M58.5 56.5q3.5 3.2 7 0" stroke="#1B1640" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<ellipse cx="55" cy="56" rx="2" ry="1.2" fill="#FF8FA8" opacity=".7"/><ellipse cx="69" cy="56" rx="2" ry="1.2" fill="#FF8FA8" opacity=".7"/>
+<path d="M50 52a12 12 0 0 1 24 0" stroke="#1B1640" stroke-width="2" fill="none"/><rect x="48" y="50" width="4" height="7" rx="2" fill="#1B1640"/>
+<path d="M60 58q-4 2-7 1" stroke="#1B1640" stroke-width="1.5" fill="none"/>
+<g><path d="M79 76 85 61" stroke="#5B3DF5" stroke-width="6" stroke-linecap="round"/><circle cx="86" cy="58" r="4.5" fill="#C68B5E"/></g>
+<circle cx="87" cy="38" r="2.5" fill="#FF4F6A"/>
+<rect x="22" y="86" width="80" height="3" fill="#B9B0E3"/>
+<g><path d="M92 26l-3 8 9-5" fill="#fff" stroke="#1B1640" stroke-width="2.5" stroke-linejoin="round"/><rect x="86" y="8" width="32" height="20" rx="10" fill="#fff" stroke="#1B1640" stroke-width="2.5"/><text x="102" y="22" text-anchor="middle" font-size="11" font-weight="800" fill="#1B1640" font-family="Plus Jakarta Sans,sans-serif">Hi!</text></g></svg>
