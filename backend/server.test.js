@@ -123,3 +123,58 @@ test('rejects repeated or skipped wall times during DST transitions', async t =>
     assert.match((await response.json()).error, /skipped or repeated/);
   }
 });
+
+test('a 10 AM office command remains one alarm and speaks the whole packing list', async t => {
+  const store = openStore(':memory:');
+  const zone = 'Asia/Kolkata';
+  const items = ['charger', 'earphones', 'lunch'];
+  const spokenText = "It's time to go to the office. Remember to take your charger, earphones, and lunch.";
+  const server = createApp({
+    store,
+    clock: () => new Date('2030-05-10T04:00:00Z'),
+    ai: {
+      parse(command, timeZone, nowLocal) {
+        assert.match(command, /10 AM.*office.*charger.*earphones.*lunch/);
+        assert.equal(timeZone, zone);
+        assert.equal(nowLocal, '2030-05-10T09:30:00');
+        return {
+          clarification: null,
+          reminders: [{
+            title: 'Go to the office', category: 'personal', localDateTime: '2030-05-10T10:00',
+            leadMinutes: 0, items, spokenText,
+          }],
+        };
+      },
+    },
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+  });
+  const post = (path, input) => fetch(`http://127.0.0.1:${server.address().port}/api/v1${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  });
+  const parsed = await post('/voice/parse', {
+    command: 'At 10 AM I have to go to the office. Remind me to pick up my charger, earphones and lunch.',
+    timeZone: zone,
+  });
+  assert.equal(parsed.status, 200);
+  const draft = await parsed.json();
+  assert.equal(draft.reminders.length, 1);
+  assert.equal(draft.reminders[0].spokenText, spokenText);
+  assert.deepEqual(draft.reminders[0].items, items);
+  const response = await post('/reminders', { ...draft, source: 'voice' });
+  assert.equal(response.status, 201);
+  const { reminders: [alarm] } = await response.json();
+  assert.equal(alarm.nudgeAt, '2030-05-10T04:30:00.000Z');
+  assert.equal(alarm.nudgeAt, alarm.eventAt);
+  assert.equal(alarm.spokenText, spokenText);
+  assert.deepEqual(alarm.items.map(item => item.label), items);
+
+  const missingItems = await post('/reminders', {
+    ...draft.reminders[0], timeZone: zone, spokenText: "It's time to go to the office.",
+  });
+  const { reminders: [fallback] } = await missingItems.json();
+  assert.equal(fallback.spokenText, 'Reminder: Go to the office. Checklist: charger, earphones, lunch.');
+});

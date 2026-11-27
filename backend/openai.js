@@ -17,8 +17,9 @@ const schema = {
           localDateTime: text,
           leadMinutes: { type: 'integer' },
           items: { type: 'array', items: text },
+          spokenText: text,
         },
-        required: ['title', 'category', 'localDateTime', 'leadMinutes', 'items'],
+        required: ['title', 'category', 'localDateTime', 'leadMinutes', 'items', 'spokenText'],
       },
     },
   },
@@ -35,7 +36,15 @@ language and return an empty reminders list. For example, bare "10 and 12" needs
 and date unless the command supplies that context. For a complete explicit time with no date,
 use today if the alert time is still in the future, otherwise ask for the date. Do not silently move a past alert.
 If any part is unclear or requests recurrence, ask for a complete, one-off schedule and save nothing.
-Return at most ten reminders. Put actionable checklist items in items only if the user requested them.`;
+Return at most ten reminders. When one time applies to an activity and a list of items to take
+or actions to perform, keep them in a single reminder. Put each item in the items array
+in the user's order, even if they did not say "checklist". Do not add any items.
+Write spokenText as a short, natural announcement addressed directly to the user.
+Include the activity and every item by name. Keep the language of the user's command. Do not add new facts.
+For example, for "At 10 AM I have to go to the office. Remind me to pick up my charger,
+earphones and lunch", the title is "Go to the office", items are ["charger", "earphones", "lunch"],
+leadMinutes is 0, and spokenText is "It's time to go to the office. Remember to take your charger,
+earphones, and lunch."`;
 
 export function createOpenAI(env = process.env, fetcher = fetch) {
   async function request(path, payload) {

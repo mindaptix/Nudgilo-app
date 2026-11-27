@@ -52,6 +52,12 @@ flutter run --dart-define=NUDGILO_API_URL=http://192.168.1.20:3000 \
 
 Use **Record command** in the voice sheet to grant microphone access on Android or iOS. Flutter uploads recorded commands for transcription when recording stops. Users can type commands, review drafts, and confirm before saving. The manual form accepts a date and time and works without an OpenAI key.
 
-Flutter displays and speaks due voice reminders with the device’s text-to-speech engine while the app is active. The API also offers AI-generated MP3s for clients that need them. Alerts while the phone is locked or the app is closed require OS scheduling and playback integration. Use HTTPS and per-user credentials for a released app.
+Try saying “At 10 AM I have to go to the office. Remind me to take my charger, earphones, and lunch.” Confirm **Set alarm** after reviewing the date, time, and spoken message. If 10 AM has already passed and the day is unclear, Nudgilo asks which day. The saved reminder includes the full announcement and the separate checklist items.
+
+- Android schedules a device alarm using Alarms & reminders permission. The alarm uses the device’s alarm volume and a text-to-speech voice. Without exact-alarm access, the system may deliver a later notification instead.
+- On iOS 26.1 and later, allow AlarmKit access for a scheduled spoken alarm. Older iOS versions or declined AlarmKit access use a local notification with a short spoken sound when available. That notification follows the phone’s sound and Focus settings.
+- The phone prepares the alarm when you save it. Once armed, playback does not need a backend connection. Manual reminders can be saved without an OpenAI key. The API also offers AI-generated MP3s.
+
+Use HTTPS and per-user credentials for a released app.
 
 Run `npm test` from this directory to exercise SQLite, scheduling, and the HTTP API with mocked AI responses.

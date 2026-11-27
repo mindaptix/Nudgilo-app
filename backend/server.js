@@ -138,8 +138,12 @@ export function createApp({ store, token, ai = createOpenAI(), clock = () => new
         }
         const now = clock();
         const reminders = result.reminders.map(entry => {
-          const { eventAt, nudgeAt, title, category, leadMinutes } = schedule(entry, input.timeZone, 'voice', now);
-          return { title, category, leadMinutes, eventAt, nudgeAt, localDateTime: entry.localDateTime, items: entry.items ?? [] };
+          const reminder = schedule(entry, input.timeZone, 'voice', now);
+          const { eventAt, nudgeAt, title, category, leadMinutes, items, spokenText } = reminder;
+          return {
+            title, category, leadMinutes, eventAt, nudgeAt, spokenText,
+            localDateTime: entry.localDateTime, items: items.map(item => item.label),
+          };
         });
         return json(response, 200, { clarification: null, timeZone: input.timeZone, reminders });
       }

@@ -75,12 +75,22 @@ export function makeReminder(input, { formatter, timeZone, source, now }) {
   if (nudgeAt <= now) {
     throw new HttpError(422, 'The alert time must be in the future. Choose a later time or shorten the lead time.');
   }
+  const checklist = items.map(item => requiredText(item, 'Checklist item', 160));
+  const fallback = checklist.length
+    ? `Reminder: ${title}. Checklist: ${checklist.join(', ')}.`
+    : `Reminder: ${title}`;
+  const proposed = input.spokenText == null
+    ? null
+    : requiredText(input.spokenText, 'Spoken reminder', 3500);
+  const spokenText = proposed && checklist.every(item => proposed.toLowerCase().includes(item.toLowerCase()))
+    ? proposed
+    : fallback;
 
   return {
     id: randomUUID(), title, category, eventAt: eventAt.toISOString(),
     nudgeAt: nudgeAt.toISOString(), timeZone, leadMinutes, alertStyle, source,
     status: 'upcoming', note: input.note == null ? null : requiredText(input.note, 'Note', 1000),
-    items: items.map(item => ({ label: requiredText(item, 'Checklist item', 160), checked: false })),
-    spokenText: `Reminder: ${title}`,
+    items: checklist.map(label => ({ label, checked: false })),
+    spokenText,
   };
 }
