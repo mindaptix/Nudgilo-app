@@ -60,8 +60,12 @@ function schedule(input, timeZone, source, now) {
 
 function changeStatus(reminder, input, now) {
   const { status, snoozeMinutes } = input;
-  if (!['done', 'acknowledged', 'snoozed', 'missed'].includes(status)) {
-    throw new HttpError(422, 'Choose done, acknowledged, snoozed, or missed.');
+  if (!['upcoming', 'done', 'acknowledged', 'snoozed', 'missed'].includes(status)) {
+    throw new HttpError(422, 'Choose upcoming, done, acknowledged, snoozed, or missed.');
+  }
+  if (status === 'upcoming') {
+    const nudgeAt = new Date(Date.parse(reminder.eventAt) - reminder.leadMinutes * 60_000).toISOString();
+    return { ...reminder, status, nudgeAt, snoozedUntil: null };
   }
   if (status !== 'snoozed') return { ...reminder, status };
   if (!Number.isInteger(snoozeMinutes) || snoozeMinutes < 1 || snoozeMinutes > 1440) {

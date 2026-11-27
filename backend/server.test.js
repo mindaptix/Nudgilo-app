@@ -99,6 +99,11 @@ test('manual and voice reminders persist, become due, play audio and can be snoo
   assert.equal((await due()).length, 1);
   await request(path, 'PATCH', { status: 'acknowledged' });
   assert.deepEqual(await due(), []);
+  const reopenedReminder = await request(path, 'PATCH', { status: 'upcoming' });
+  const restored = await reopenedReminder.json();
+  assert.equal(restored.nudgeAt, reminder.nudgeAt);
+  assert.equal(restored.snoozedUntil, null);
+  assert.deepEqual(await due(), [restored]);
 });
 
 test('rejects repeated or skipped wall times during DST transitions', async t => {

@@ -1,6 +1,6 @@
 # Nudgilo backend
 
-The Flutter project already has reminder, voice, and alarm screens. Its current reminder list is seeded from sample data, the voice sheet simulates parsing, and the alarm screen is a preview. This Node.js service persists one-off reminders and prepares the schedule and audio for the mobile app.
+This Node.js service persists Nudgilo’s one-off reminders and prepares the schedule and audio for the mobile app. Flutter loads and saves reminders through this API.
 
 ## Run locally
 
@@ -25,7 +25,7 @@ All routes use the `/api/v1` prefix.
 | `GET /reminders` | List all saved reminders |
 | `GET /reminders/due` | List active reminders whose alert time has arrived |
 | `GET /reminders/:id` | Retrieve one reminder |
-| `PATCH /reminders/:id` | Set `status` to `acknowledged`, `done`, `missed`, or `snoozed`. For snooze, include `snoozeMinutes` |
+| `PATCH /reminders/:id` | Set `status` to `upcoming`, `acknowledged`, `done`, `missed`, or `snoozed`. For snooze, include `snoozeMinutes` |
 | `DELETE /reminders/:id` | Delete a reminder and its cached audio |
 | `POST /voice/transcribe` | Upload up to 10 MiB of raw M4A, MP3, WAV, WebM, or Ogg audio with its audio Content-Type. Returns `transcript` |
 | `POST /voice/parse` | Send JSON with `command` and `timeZone`. Returns reminder drafts or a clarification |
@@ -41,12 +41,17 @@ curl http://127.0.0.1:3000/api/v1/reminders \
 
 Use the user's IANA time zone and a future local date and time with minute precision. The response contains `eventAt` and `nudgeAt` in UTC. The lead time defaults to zero, so the alert is due at the selected time. You can send `leadMinutes` for an early alert or `alertStyle: "notification"` for a notification without generated audio.
 
-### Connect Flutter
+### Run Flutter
 
-1. Send a recorded command to transcription or send typed text directly to parsing. Display any clarification and let the user review the draft before saving it. To save multiple drafts, send the returned `timeZone` and `reminders` with `source: "voice"` to `POST /reminders`.
-2. Schedule an operating-system alert using the returned `nudgeAt`. For a voice reminder, fetch and cache the MP3 ahead of time. The response also contains `spokenText` for on-device speech where supported. Disclose to the user when the voice is AI-generated.
-3. Reschedule the local alert after snoozing and cancel it after completion or deletion. The due route returns reminders repeatedly until their status or due time changes, so clients that poll should deduplicate by ID and alert time.
+The Android emulator uses `http://10.0.2.2:3000` by default. The iOS simulator uses `http://127.0.0.1:3000`. For a physical phone on the same network, set the server’s host and token as above, then launch a debug build from the project root with your server address and development token.
 
-The API does not send push notifications or execute code on the phone at the scheduled time. Speaking while the phone is locked or the app is closed requires native mobile scheduling and playback integration and testing on each target platform.
+```sh
+flutter run --dart-define=NUDGILO_API_URL=http://192.168.1.20:3000 \
+  --dart-define=NUDGILO_API_TOKEN=your-development-token
+```
+
+Use **Record command** in the voice sheet to grant microphone access on Android or iOS. Flutter uploads recorded commands for transcription when recording stops. Users can type commands, review drafts, and confirm before saving. The manual form accepts a date and time and works without an OpenAI key.
+
+Flutter displays and speaks due voice reminders with the device’s text-to-speech engine while the app is active. The API also offers AI-generated MP3s for clients that need them. Alerts while the phone is locked or the app is closed require OS scheduling and playback integration. Use HTTPS and per-user credentials for a released app.
 
 Run `npm test` from this directory to exercise SQLite, scheduling, and the HTTP API with mocked AI responses.
