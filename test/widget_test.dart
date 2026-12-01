@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:nudgilo/main.dart';
-import 'package:nudgilo/screens/voice_sheet.dart';
+import 'package:nudgilo/screens/voice_recorder_screen.dart';
 import 'package:nudgilo/services/reminder_api.dart';
 
 void main() {
@@ -64,11 +64,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: VoiceAssistantSheet(api: api, onRemindersCreated: (_) async {}),
+          body: VoiceRecorderScreen(api: api, onRemindersCreated: (_) async {}),
         ),
       ),
     );
-    await tester.tap(find.text('Record command'));
     await tester.pumpAndSettle();
     final permission = microphoneCalls.singleWhere(
       (call) => call.method == 'hasPermission',
@@ -85,6 +84,10 @@ void main() {
     'confirms an office voice reminder and schedules the full announcement',
     (tester) async {
       messenger.setMockMethodCallHandler(timezone, (_) async => 'Asia/Kolkata');
+      messenger.setMockMethodCallHandler(
+        recorder,
+        (call) async => call.method == 'hasPermission' ? false : null,
+      );
       final alarmCalls = <MethodCall>[];
       messenger.setMockMethodCallHandler(alarms, (call) async {
         alarmCalls.add(call);
@@ -108,6 +111,13 @@ void main() {
       final api = ReminderApi(
         client: MockClient((request) async {
           final path = request.url.path;
+          if (path.endsWith('/saved-id/audio')) {
+            return http.Response.bytes(
+              [1, 2, 3],
+              200,
+              headers: {'content-type': 'audio/mpeg'},
+            );
+          }
           if (request.method == 'GET') {
             return http.Response('{"reminders":[]}', 200);
           }
@@ -153,6 +163,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.mic));
       await tester.pumpAndSettle();
+      expect(find.byType(VoiceRecorderScreen), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
       await tester.enterText(find.byType(TextField), command);
       await tester.tap(find.text('Review reminder'));
       await tester.pumpAndSettle();
@@ -172,6 +184,7 @@ void main() {
         'title': 'Go to the office',
         'spokenText': announcement,
         'voice': true,
+        'audio': Uint8List.fromList([1, 2, 3]),
         'requestPermissions': true,
       });
 

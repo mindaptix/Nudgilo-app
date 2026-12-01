@@ -221,6 +221,7 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate {
   private func prepareSound(id: UUID, date: Date, text: String, audio: Data?) async -> String? {
     let hash = SHA256.hash(data: Data(text.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     let filename = "\(notificationID(id))-\(hash).caf"
+    let generatedFilename = "\(notificationID(id))-\(hash)-generated.caf"
     let manager = FileManager.default
     guard let directory = try? soundDirectory() else { return nil }
     let destination = directory.appendingPathComponent(filename)
@@ -228,7 +229,13 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate {
       .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication,
       .modificationDate: date,
     ]
-    if manager.fileExists(atPath: destination.path) {
+    let generatedDestination = directory.appendingPathComponent(generatedFilename)
+    if manager.fileExists(atPath: generatedDestination.path) {
+      try? manager.setAttributes(attributes, ofItemAtPath: generatedDestination.path)
+      pruneExpiredSounds(in: directory)
+      return generatedFilename
+    }
+    if audio == nil && manager.fileExists(atPath: destination.path) {
       try? manager.setAttributes(attributes, ofItemAtPath: destination.path)
       pruneExpiredSounds(in: directory)
       return filename
@@ -241,14 +248,20 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate {
     if let audio, !audio.isEmpty {
       prepared = (try? Self.convertMP3(audio, to: staging)) ?? false
     }
+    let target = prepared ? generatedDestination : destination
+    if !prepared && manager.fileExists(atPath: destination.path) {
+      try? manager.setAttributes(attributes, ofItemAtPath: destination.path)
+      return filename
+    }
     if !prepared {
+      try? manager.removeItem(at: staging)
       prepared = await SpeechSoundRenderer(url: staging).render(text)
     }
     guard prepared else { return nil }
     do {
       try manager.setAttributes(attributes, ofItemAtPath: staging.path)
-      try manager.moveItem(at: staging, to: destination)
-      return filename
+      try manager.moveItem(at: staging, to: target)
+      return target.lastPathComponent
     } catch {
       NSLog("Nudgilo could not store a spoken alarm sound: %@", error.localizedDescription)
       return nil

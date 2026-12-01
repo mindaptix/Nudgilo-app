@@ -61,6 +61,28 @@ class ReminderApi {
     return data;
   }
 
+  Future<Uint8List?> downloadAlarmAudio(String id) async {
+    try {
+      final response = await _client
+          .get(
+            Uri.parse(
+              '$_baseUrl/api/v1/reminders/${Uri.encodeComponent(id)}/audio',
+            ),
+            headers: {if (_token.isNotEmpty) 'Authorization': 'Bearer $_token'},
+          )
+          .timeout(const Duration(seconds: 27));
+      if (response.statusCode == 200 &&
+          response.headers['content-type']?.startsWith('audio/mpeg') == true &&
+          response.bodyBytes.isNotEmpty &&
+          response.bodyBytes.length <= 5 * 1024 * 1024) {
+        return response.bodyBytes;
+      }
+    } on Exception catch (error) {
+      debugPrint('Alarm audio download failed: ${error.runtimeType}');
+    }
+    return null;
+  }
+
   Future<String> transcribe(Uint8List recording) async =>
       (await _request(
             'POST',

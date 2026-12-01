@@ -16,6 +16,7 @@ class DeviceReminderAlarms {
   Future<DeviceAlarmResult> schedule(
     Reminder reminder, {
     required bool requestPermissions,
+    Uint8List? audio,
   }) async {
     if (!supported || !reminder.nudgeAt.isAfter(DateTime.now())) {
       return DeviceAlarmResult.unavailable;
@@ -27,6 +28,7 @@ class DeviceReminderAlarms {
         'atMillis': reminder.nudgeAt.millisecondsSinceEpoch,
         'title': reminder.title,
         'spokenText': reminder.announcement,
+        'audio': ?audio,
         'voice': reminder.alertStyle == AlertStyle.voiceAlarm,
         'requestPermissions': requestPermissions,
       });

@@ -12,7 +12,7 @@ import 'screens/alert_screen.dart';
 import 'screens/create_reminder_sheet.dart';
 import 'screens/lists_screen.dart';
 import 'screens/settings_screen.dart';
-import 'screens/voice_sheet.dart';
+import 'screens/voice_recorder_screen.dart';
 import 'services/device_reminder_alarms.dart';
 import 'services/foreground_reminder_alerts.dart';
 import 'services/reminder_api.dart';
@@ -175,7 +175,16 @@ class _MainShellScreenState extends State<MainShellScreen> {
         }
         final time = reminder.nudgeAt;
         if (_scheduledOnDevice[id] == time) continue;
-        final result = await _deviceAlarms.schedule(reminder, requestPermissions: canPrompt);
+        final audio = requestPermissions && _deviceAlarms.supported &&
+                reminder.alertStyle == AlertStyle.voiceAlarm
+            ? await _api.downloadAlarmAudio(id)
+            : null;
+        if (!mounted) return;
+        final result = await _deviceAlarms.schedule(
+          reminder,
+          requestPermissions: canPrompt,
+          audio: audio,
+        );
         canPrompt = false;
         if (result == DeviceAlarmResult.scheduled) {
           _scheduledOnDevice[id] = time;
@@ -212,12 +221,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
     return _alarmQueue;
   }
 
-  void _openVoiceSheet() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => VoiceAssistantSheet(
+  void _openVoiceRecorder() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => VoiceRecorderScreen(
         api: _api,
         onRemindersCreated: (newItems) async {
           if (!mounted) return;
@@ -226,7 +233,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
           await _syncDeviceAlarms(newItems, requestPermissions: true);
         },
       ),
-    );
+    ));
   }
 
   void _openCreateSheet() {
@@ -335,7 +342,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
           color: Colors.transparent,
           child: InkWell(
             customBorder: const CircleBorder(),
-            onTap: () => _openVoiceSheet(),
+            onTap: () => _openVoiceRecorder(),
             child: const Center(
               child: Icon(Icons.mic, color: Colors.white, size: 30),
             ),
