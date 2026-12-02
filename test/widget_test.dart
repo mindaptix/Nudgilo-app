@@ -17,18 +17,29 @@ void main() {
   const timezone = MethodChannel('flutter_timezone');
   const recorder = MethodChannel('com.llfbandit.record/messages');
   const alarms = MethodChannel('nudgilo/alarms');
+  const speech = MethodChannel('plugin.csdcorp.com/speech_to_text');
+
+  setUp(() {
+    messenger.setMockMethodCallHandler(speech, (_) async => false);
+  });
 
   tearDown(() {
     debugDefaultTargetPlatformOverride = null;
     messenger.setMockMethodCallHandler(timezone, null);
     messenger.setMockMethodCallHandler(recorder, null);
     messenger.setMockMethodCallHandler(alarms, null);
+    messenger.setMockMethodCallHandler(speech, null);
   });
 
   testWidgets('loads server reminders into the app', (tester) async {
     final api = ReminderApi(
+      token: 'test-token',
       client: MockClient((request) async {
-        expect(request.url.path, '/api/v1/reminders');
+        expect(
+          request.url,
+          Uri.parse('https://clock.mindaptix.com/api/v1/reminders'),
+        );
+        expect(request.headers['Authorization'], 'Bearer test-token');
         return http.Response('{"reminders":[]}', 200);
       }),
     );
@@ -80,128 +91,146 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets(
-    'confirms an office voice reminder and schedules the full announcement',
-    (tester) async {
-      messenger.setMockMethodCallHandler(timezone, (_) async => 'Asia/Kolkata');
-      messenger.setMockMethodCallHandler(
-        recorder,
-        (call) async => call.method == 'hasPermission' ? false : null,
-      );
-      final alarmCalls = <MethodCall>[];
-      messenger.setMockMethodCallHandler(alarms, (call) async {
-        alarmCalls.add(call);
-        return call.method == 'schedule' ? true : null;
-      });
-      final requests = <String>[];
-      const command =
-          'At 10 AM I have to go to the office. Remind me to pick up my charger, earphones, and lunch.';
-      const announcement =
-          "It's time to go to the office. Remember to take your charger, earphones, and lunch.";
-      final draft = {
-        'title': 'Go to the office',
-        'category': 'personal',
-        'localDateTime': '2037-05-10T10:00',
-        'eventAt': '2037-05-10T04:30:00.000Z',
-        'nudgeAt': '2037-05-10T04:30:00.000Z',
-        'leadMinutes': 0,
-        'items': ['charger', 'earphones', 'lunch'],
-        'spokenText': announcement,
+  testWidgets('saying stop saves and schedules the full announcement', (
+    tester,
+  ) async {
+    messenger.setMockMethodCallHandler(timezone, (_) async => 'Asia/Kolkata');
+    messenger.setMockMethodCallHandler(
+      recorder,
+      (call) async => call.method == 'hasPermission' ? false : null,
+    );
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    messenger.setMockMethodCallHandler(speech, (call) async {
+      return switch (call.method) {
+        'initialize' || 'listen' => true,
+        _ => null,
       };
-      final api = ReminderApi(
-        client: MockClient((request) async {
-          final path = request.url.path;
-          if (path.endsWith('/saved-id/audio')) {
-            return http.Response.bytes(
-              [1, 2, 3],
-              200,
-              headers: {'content-type': 'audio/mpeg'},
-            );
-          }
-          if (request.method == 'GET') {
-            return http.Response('{"reminders":[]}', 200);
-          }
-          requests.add(path);
-          final body = jsonDecode(request.body) as Map<String, dynamic>;
-          expect(body['timeZone'], 'Asia/Kolkata');
-          if (path.endsWith('/voice/parse')) {
-            expect(body['command'], command);
-            return http.Response(
-              jsonEncode({
-                'clarification': null,
-                'timeZone': 'Asia/Kolkata',
-                'reminders': [draft],
-              }),
-              200,
-            );
-          }
-          expect(path, '/api/v1/reminders');
-          expect(body['source'], 'voice');
-          expect(body['reminders'], [draft]);
+    });
+    final alarmCalls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(alarms, (call) async {
+      alarmCalls.add(call);
+      return call.method == 'schedule' ? true : null;
+    });
+    final requests = <String>[];
+    const command =
+        'At 10 AM I have to go to the office. Remind me to pick up my charger, earphones, and lunch.';
+    const announcement =
+        "It's time to go to the office. Remember to take your charger, earphones, and lunch.";
+    final draft = {
+      'title': 'Go to the office',
+      'category': 'personal',
+      'localDateTime': '2037-05-10T10:00',
+      'eventAt': '2037-05-10T04:30:00.000Z',
+      'nudgeAt': '2037-05-10T04:30:00.000Z',
+      'leadMinutes': 0,
+      'items': ['charger', 'earphones', 'lunch'],
+      'spokenText': announcement,
+    };
+    final api = ReminderApi(
+      client: MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'GET') {
+          expectSync(path, '/api/v1/reminders');
+          return http.Response('{"reminders":[]}', 200);
+        }
+        requests.add(path);
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expectSync(body['timeZone'], 'Asia/Kolkata');
+        if (path.endsWith('/voice/parse')) {
+          expectSync(body['command'], command, reason: request.body);
           return http.Response(
             jsonEncode({
-              'reminders': [
-                {
-                  ...draft,
-                  'id': 'saved-id',
-                  'alertStyle': 'voiceAlarm',
-                  'source': 'voice',
-                  'status': 'upcoming',
-                  'items': (draft['items'] as List)
-                      .map((item) => {'label': item})
-                      .toList(),
-                },
-              ],
+              'clarification': null,
+              'timeZone': 'Asia/Kolkata',
+              'reminders': [draft],
             }),
-            201,
+            200,
           );
-        }),
-      );
-      addTearDown(api.close);
+        }
+        expectSync(path, '/api/v1/reminders');
+        expectSync(body['source'], 'voice');
+        expectSync(body['reminders'], [draft]);
+        return http.Response(
+          jsonEncode({
+            'reminders': [
+              {
+                ...draft,
+                'id': 'saved-id',
+                'alertStyle': 'voiceAlarm',
+                'source': 'voice',
+                'status': 'upcoming',
+                'items': (draft['items'] as List)
+                    .map((item) => {'label': item})
+                    .toList(),
+              },
+            ],
+          }),
+          201,
+        );
+      }),
+    );
+    addTearDown(api.close);
 
-      await tester.pumpWidget(MaterialApp(home: MainShellScreen(api: api)));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.mic));
-      await tester.pumpAndSettle();
-      expect(find.byType(VoiceRecorderScreen), findsOneWidget);
-      expect(find.byType(BottomSheet), findsNothing);
-      await tester.enterText(find.byType(TextField), command);
-      await tester.tap(find.text('Review reminder'));
-      await tester.pumpAndSettle();
-      expect(find.text('Go to the office'), findsOneWidget);
-      expect(find.textContaining(announcement), findsOneWidget);
-      expect(requests, ['/api/v1/voice/parse']);
-      expect(alarmCalls, isEmpty);
+    await tester.pumpWidget(MaterialApp(home: MainShellScreen(api: api)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.mic));
+    await tester.pumpAndSettle();
+    expect(find.byType(VoiceRecorderScreen), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    await messenger.handlePlatformMessage(
+      speech.name,
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('notifyStatus', 'listening'),
+      ),
+      (_) {},
+    );
+    await messenger.handlePlatformMessage(
+      speech.name,
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall(
+          'textRecognition',
+          jsonEncode({
+            'alternates': [
+              {'recognizedWords': '$command Stop', 'confidence': 1.0},
+            ],
+            'resultType': 0,
+          }),
+        ),
+      ),
+      (_) {},
+    );
+    await tester.pump(const Duration(milliseconds: 650));
+    await tester.pumpAndSettle();
+    expect(requests, ['/api/v1/voice/parse', '/api/v1/reminders']);
+    expect(find.text('Reminder saved'), findsOneWidget);
+    expect(find.text('Set alarm'), findsNothing);
+    expect(alarmCalls.single.method, 'schedule');
+    expect(alarmCalls.single.arguments, {
+      'id': 'saved-id',
+      'atMillis': DateTime.parse(draft['nudgeAt'] as String)
+          .millisecondsSinceEpoch,
+      'title': 'Go to the office',
+      'spokenText': announcement,
+      'voice': true,
+      'requestPermissions': true,
+    });
 
-      await tester.tap(find.text('Set alarm'));
-      await tester.pumpAndSettle();
-      expect(requests.last, '/api/v1/reminders');
-      expect(alarmCalls.single.method, 'schedule');
-      expect(alarmCalls.single.arguments, {
-        'id': 'saved-id',
-        'atMillis': DateTime.parse(draft['nudgeAt'] as String)
-            .millisecondsSinceEpoch,
-        'title': 'Go to the office',
-        'spokenText': announcement,
-        'voice': true,
-        'audio': Uint8List.fromList([1, 2, 3]),
-        'requestPermissions': true,
-      });
-
-      await tester.tap(find.text('Lists'));
-      await tester.pumpAndSettle();
-      expect(find.text('Go to the office'), findsOneWidget);
-      expect(find.byType(CheckboxListTile), findsNWidgets(3));
-      await tester.tap(find.text('charger'));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<CheckboxListTile>(
-              find.widgetWithText(CheckboxListTile, 'charger'),
-            )
-            .value,
-        isTrue,
-      );
-    },
-  );
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lists'));
+    await tester.pumpAndSettle();
+    expect(find.text('Go to the office'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNWidgets(3));
+    await tester.tap(find.text('charger'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+            find.widgetWithText(CheckboxListTile, 'charger'),
+          )
+          .value,
+      isTrue,
+    );
+    debugDefaultTargetPlatformOverride = null;
+  });
 }

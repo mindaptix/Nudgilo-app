@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -28,7 +27,6 @@ class ReminderPlaybackService : Service() {
     private var hasFocus = false
     private var latestStart = 0
     private var current: ScheduledReminder? = null
-    private var player: MediaPlayer? = null
     private var speech: TextToSpeech? = null
 
     override fun onCreate() {
@@ -71,49 +69,11 @@ class ReminderPlaybackService : Service() {
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:reminder")
                 .apply { acquire(60_000L) }
             main.postDelayed(timeout, 55_000)
-            val recording = alarms.audioFile(reminder)
-            if (recording != null && recording.isFile) {
-                playRecording(reminder, recording.absolutePath)
-            } else {
-                speak(reminder)
-            }
+            speak(reminder)
         } catch (error: RuntimeException) {
             Log.w("NudgiloAlarm", "Alarm playback unavailable", error)
             finish(failed = true)
         }
-    }
-
-    private fun playRecording(reminder: ScheduledReminder, path: String) {
-        try {
-            val recording = MediaPlayer()
-            player = recording
-            recording.apply {
-                setAudioAttributes(audio)
-                setDataSource(path)
-                setOnPreparedListener { prepared ->
-                    if (prepared === player) {
-                        runCatching { prepared.start() }.onFailure { useDeviceSpeech(reminder) }
-                    }
-                }
-                setOnCompletionListener { completed ->
-                    if (completed === player) finish(failed = false)
-                }
-                setOnErrorListener { failed, _, _ ->
-                    if (failed === player) useDeviceSpeech(reminder)
-                    true
-                }
-            }
-            recording.prepareAsync()
-        } catch (error: Exception) {
-            Log.w("NudgiloAlarm", "Recorded speech could not be played", error)
-            useDeviceSpeech(reminder)
-        }
-    }
-
-    private fun useDeviceSpeech(reminder: ScheduledReminder) {
-        player?.release()
-        player = null
-        speak(reminder)
     }
 
     private fun speak(reminder: ScheduledReminder) {
@@ -172,8 +132,6 @@ class ReminderPlaybackService : Service() {
 
     private fun releasePlayback() {
         main.removeCallbacks(timeout)
-        player?.release()
-        player = null
         speech?.stop()
         speech?.shutdown()
         speech = null

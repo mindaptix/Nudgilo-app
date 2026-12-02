@@ -45,9 +45,72 @@ class NudgiloApp extends StatelessWidget {
         ),
         textTheme: GoogleFonts.plusJakartaSansTextTheme(Theme.of(context).textTheme),
       ),
-      home: MainShellScreen(api: api),
+      home: _BrandedStartup(child: MainShellScreen(api: api)),
     );
   }
+}
+
+class _BrandedStartup extends StatefulWidget {
+  const _BrandedStartup({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_BrandedStartup> createState() => _BrandedStartupState();
+}
+
+class _BrandedStartupState extends State<_BrandedStartup> {
+  late final Timer _startupTimer;
+  bool _showSplash = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _startupTimer = Timer(const Duration(milliseconds: 1800), () {
+      if (mounted) {
+        setState(() => _showSplash = false);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _startupTimer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      ExcludeSemantics(
+        excluding: _showSplash,
+        child: IgnorePointer(ignoring: _showSplash, child: widget.child),
+      ),
+      IgnorePointer(
+        ignoring: !_showSplash,
+        child: AnimatedOpacity(
+          opacity: _showSplash ? 1.0 : 0.0,
+          duration: NMotion.normal,
+          curve: NMotion.curve,
+          child: GestureDetector(
+            onTap: () {
+              _startupTimer.cancel();
+              setState(() => _showSplash = false);
+            },
+            child: ColoredBox(
+              color: NColors.brandDeep,
+              child: Image.asset(
+                'assets/brand/splash_reference.png',
+                fit: BoxFit.contain,
+                semanticLabel: 'Nudgilo',
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 class MainShellScreen extends StatefulWidget {
@@ -175,15 +238,9 @@ class _MainShellScreenState extends State<MainShellScreen> {
         }
         final time = reminder.nudgeAt;
         if (_scheduledOnDevice[id] == time) continue;
-        final audio = requestPermissions && _deviceAlarms.supported &&
-                reminder.alertStyle == AlertStyle.voiceAlarm
-            ? await _api.downloadAlarmAudio(id)
-            : null;
-        if (!mounted) return;
         final result = await _deviceAlarms.schedule(
           reminder,
           requestPermissions: canPrompt,
-          audio: audio,
         );
         canPrompt = false;
         if (result == DeviceAlarmResult.scheduled) {
@@ -328,10 +385,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
         margin: const EdgeInsets.only(top: 24),
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: NColors.aiGradient,
+          gradient: NColors.heroCard,
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFFA23DF5).withValues(alpha: 0.4),
+              color: NColors.brandDeep.withValues(alpha: 0.35),
               blurRadius: 18,
               spreadRadius: 2,
               offset: const Offset(0, 6),
@@ -423,22 +480,57 @@ class _MainShellScreenState extends State<MainShellScreen> {
           children: [
             // Top header
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(dateStr.toUpperCase(), style: NText.eyebrow),
-                    const SizedBox(height: 4),
-                    Text(greeting, style: NText.h1),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(dateStr.toUpperCase(), style: NText.eyebrow),
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(greeting, style: NText.h1),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 10),
                 Row(
                   children: [
-                    IconButton(
-                      icon: const Icon(Icons.add_circle_outline, color: NColors.brand, size: 28),
-                      onPressed: _openCreateSheet,
+                    Material(
+                      color: NColors.brandSoft,
+                      borderRadius: BorderRadius.circular(NRadius.chip),
+                      child: InkWell(
+                        onTap: _openCreateSheet,
+                        borderRadius: BorderRadius.circular(NRadius.chip),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.add_rounded,
+                                color: NColors.brand,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'New',
+                                style: NText.caption.copyWith(
+                                  color: NColors.brand,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
+                    const SizedBox(width: 10),
                     GestureDetector(
                       onTap: () => setState(() => _currentTabIndex = 3),
                       child: Container(
@@ -446,13 +538,14 @@ class _MainShellScreenState extends State<MainShellScreen> {
                         height: 40,
                         decoration: const BoxDecoration(
                           shape: BoxShape.circle,
-                          gradient: NColors.aiGradient,
+                          gradient: NColors.heroCard,
                         ),
                         child: Center(
-                          child: SvgPicture.asset(
-                            mascotAsset(MascotMood.wave, onDark: true),
+                          child: Image.asset(
+                            'assets/brand/logo_mark_white.png',
                             width: 22,
                             height: 22,
+                            semanticLabel: 'Nudgilo',
                           ),
                         ),
                       ),
@@ -464,13 +557,41 @@ class _MainShellScreenState extends State<MainShellScreen> {
             const SizedBox(height: 20),
 
             // Hero Card
-            if (heroReminder != null)
+            if (heroReminder != null) ...[
               HeroNextCard(
                 reminder: heroReminder,
                 onPreviewAlert: () => _openAlertPreview(heroReminder),
               ),
+              const SizedBox(height: 14),
+            ],
 
-            const SizedBox(height: 24),
+            // 2-Column Bento Quick Summary (matching Settings)
+            Row(
+              children: [
+                Expanded(
+                  child: _BentoSummaryTile(
+                    icon: Icons.notifications_active_rounded,
+                    tag: 'TODAY',
+                    label: 'Active nudges',
+                    value: '${_reminders.where((r) => r.status != ReminderStatus.done).length} upcoming',
+                    highlighted: true,
+                    onTap: () => setState(() => _currentTabIndex = 1),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _BentoSummaryTile(
+                    icon: Icons.mic_rounded,
+                    tag: 'VOICE',
+                    label: 'Quick capture',
+                    value: 'Tap to speak',
+                    onTap: _openVoiceRecorder,
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 22),
 
             // Today Timeline Section
             Row(
@@ -514,92 +635,271 @@ class _MainShellScreenState extends State<MainShellScreen> {
     final filtered = _selectedFilter == null
         ? _reminders
         : _reminders.where((r) => r.category == _selectedFilter).toList();
+    final upcomingCount = _reminders.where(_isUpcoming).length;
+    final doneCount =
+        _reminders.where((r) => r.status == ReminderStatus.done).length;
 
     return Scaffold(
       backgroundColor: NColors.canvas,
-      appBar: AppBar(
-        title: const Text('All Reminders', style: NText.h2),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_rounded, color: NColors.brand, size: 28),
-            onPressed: _openCreateSheet,
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Filter Chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: const Text('All'),
-                  selected: _selectedFilter == null,
-                  onSelected: (sel) => setState(() => _selectedFilter = null),
-                  selectedColor: NColors.brand,
-                  labelStyle: NText.caption.copyWith(
-                    color: _selectedFilter == null ? Colors.white : NColors.ink,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ...ReminderCategory.values.map((cat) {
-                  final isSelected = _selectedFilter == cat;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(cat.label),
-                      selected: isSelected,
-                      onSelected: (sel) => setState(() => _selectedFilter = sel ? cat : null),
-                      selectedColor: cat.color,
-                      backgroundColor: cat.bg,
-                      labelStyle: NText.caption.copyWith(
-                        color: isSelected ? Colors.white : cat.color,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Reminder List
-          Expanded(
-            child: filtered.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        SvgPicture.asset(
-                          mascotAsset(MascotMood.sleep),
-                          width: 80,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                NSpace.page,
+                14,
+                NSpace.page,
+                14,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Reminders', style: NText.h1),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
                         ),
-                        const SizedBox(height: 14),
-                        Text('No reminders found', style: NText.h3.copyWith(color: NColors.muted)),
-                      ],
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                    itemCount: filtered.length,
-                    itemBuilder: (ctx, i) {
-                      final rem = filtered[i];
-                      return ReminderCard(
-                        reminder: rem,
-                        onToggleDone: () => _toggleDone(rem),
-                        onToggleItem: (idx) => _toggleChecklistItem(rem, idx),
-                        onTap: () => _openAlertPreview(rem),
-                      );
-                    },
+                        decoration: BoxDecoration(
+                          color: NColors.brandSoft,
+                          borderRadius: BorderRadius.circular(NRadius.chip),
+                        ),
+                        child: Text(
+                          '${_reminders.length} total',
+                          style: NText.caption.copyWith(
+                            color: NColors.brand,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: NColors.brand,
+                        borderRadius: BorderRadius.circular(NRadius.chip),
+                        child: InkWell(
+                          onTap: _openCreateSheet,
+                          borderRadius: BorderRadius.circular(NRadius.chip),
+                          child: const Padding(
+                            padding: EdgeInsets.all(7),
+                            child: Icon(
+                              Icons.add_rounded,
+                              color: NColors.white,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                ],
+              ),
+            ),
+
+            // 2-Column Bento Stats Row
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: NSpace.page),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _BentoSummaryTile(
+                      icon: Icons.upcoming_rounded,
+                      tag: 'ACTIVE',
+                      label: 'Upcoming',
+                      value: '$upcomingCount',
+                      highlighted: true,
+                      onTap: () => setState(() => _selectedFilter = null),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _BentoSummaryTile(
+                      icon: Icons.check_circle_outline_rounded,
+                      tag: 'DONE',
+                      label: 'Completed',
+                      value: '$doneCount',
+                      onTap: () => setState(() => _selectedFilter = null),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Monochrome + Purple Filter Chips
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(
+                horizontal: NSpace.page,
+                vertical: 4,
+              ),
+              child: Row(
+                children: [
+                  ChoiceChip(
+                    label: const Text('All'),
+                    selected: _selectedFilter == null,
+                    showCheckmark: false,
+                    onSelected: (sel) => setState(() => _selectedFilter = null),
+                    selectedColor: NColors.brand,
+                    backgroundColor: NColors.white,
+                    side: BorderSide(
+                      color: _selectedFilter == null
+                          ? NColors.brand
+                          : NColors.line,
+                    ),
+                    labelStyle: NText.caption.copyWith(
+                      color:
+                          _selectedFilter == null ? NColors.white : NColors.ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ...ReminderCategory.values.map((cat) {
+                    final isSelected = _selectedFilter == cat;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(cat.label),
+                        selected: isSelected,
+                        showCheckmark: false,
+                        onSelected: (sel) =>
+                            setState(() => _selectedFilter = sel ? cat : null),
+                        selectedColor: NColors.brand,
+                        backgroundColor: NColors.white,
+                        side: BorderSide(
+                          color: isSelected ? NColors.brand : NColors.line,
+                        ),
+                        labelStyle: NText.caption.copyWith(
+                          color: isSelected ? NColors.white : NColors.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Reminder List
+            Expanded(
+              child: filtered.isEmpty
+                  ? Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          SvgPicture.asset(
+                            mascotAsset(MascotMood.sleep),
+                            width: 80,
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            'No reminders found',
+                            style: NText.h3.copyWith(color: NColors.muted),
+                          ),
+                        ],
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: NSpace.page,
+                        vertical: 8,
+                      ),
+                      itemCount: filtered.length,
+                      itemBuilder: (ctx, i) {
+                        final rem = filtered[i];
+                        return ReminderCard(
+                          reminder: rem,
+                          onToggleDone: () => _toggleDone(rem),
+                          onToggleItem: (idx) => _toggleChecklistItem(rem, idx),
+                          onTap: () => _openAlertPreview(rem),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BentoSummaryTile extends StatelessWidget {
+  const _BentoSummaryTile({
+    required this.icon,
+    required this.tag,
+    required this.label,
+    required this.value,
+    required this.onTap,
+    this.highlighted = false,
+  });
+
+  final IconData icon;
+  final String tag;
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: highlighted ? NColors.brandTint : NColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(NRadius.md),
+        side: BorderSide(
+          color: highlighted
+              ? NColors.brand.withValues(alpha: 0.22)
+              : NColors.line,
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(NRadius.md),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: NColors.brandSoft,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(icon, size: 17, color: NColors.brand),
+                  ),
+                  Text(
+                    tag,
+                    style: NText.eyebrow.copyWith(
+                      color: NColors.brand,
+                      fontSize: 9,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(label, style: NText.caption),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: NText.label.copyWith(
+                  color: NColors.ink,
+                  fontWeight: FontWeight.w700,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

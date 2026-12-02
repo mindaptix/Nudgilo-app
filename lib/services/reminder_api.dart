@@ -19,13 +19,11 @@ class ReminderApi {
       _baseUrl = (baseUrl ?? _defaultUrl).replaceFirst(RegExp(r'/+$'), ''),
       _token = token ?? const String.fromEnvironment('NUDGILO_API_TOKEN');
 
-  static String get _defaultUrl {
-    const configured = String.fromEnvironment('NUDGILO_API_URL');
-    if (configured.isNotEmpty) return configured;
-    return !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-        ? 'http://10.0.2.2:3000'
-        : 'http://127.0.0.1:3000';
-  }
+  static const _publicUrl = 'https://clock.mindaptix.com';
+  static const _configuredUrl = String.fromEnvironment('NUDGILO_API_URL');
+
+  static String get _defaultUrl =>
+      _configuredUrl.isEmpty ? _publicUrl : _configuredUrl;
 
   final http.Client _client;
   final String _baseUrl;
@@ -59,28 +57,6 @@ class ReminderApi {
       throw ReminderApiException(data['error'] as String? ?? 'Request failed.');
     }
     return data;
-  }
-
-  Future<Uint8List?> downloadAlarmAudio(String id) async {
-    try {
-      final response = await _client
-          .get(
-            Uri.parse(
-              '$_baseUrl/api/v1/reminders/${Uri.encodeComponent(id)}/audio',
-            ),
-            headers: {if (_token.isNotEmpty) 'Authorization': 'Bearer $_token'},
-          )
-          .timeout(const Duration(seconds: 27));
-      if (response.statusCode == 200 &&
-          response.headers['content-type']?.startsWith('audio/mpeg') == true &&
-          response.bodyBytes.isNotEmpty &&
-          response.bodyBytes.length <= 5 * 1024 * 1024) {
-        return response.bodyBytes;
-      }
-    } on Exception catch (error) {
-      debugPrint('Alarm audio download failed: ${error.runtimeType}');
-    }
-    return null;
   }
 
   Future<String> transcribe(Uint8List recording) async =>

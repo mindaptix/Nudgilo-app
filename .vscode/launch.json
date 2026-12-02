@@ -5,9 +5,15 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Dart & Flutter",
+            "name": "Nudgilo (Public HTTPS)",
             "request": "launch",
             "type": "dart"
+        },
+        {
+            "name": "Nudgilo (Android USB tunnel)",
+            "request": "launch",
+            "type": "dart",
+            "toolArgs": ["--dart-define=NUDGILO_API_URL=http://127.0.0.1:13100"]
         }
     ]
 }

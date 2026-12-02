@@ -17,7 +17,6 @@ import android.util.Log
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
-import java.util.UUID
 
 internal const val PLAY_ALARM = "com.nudgilo.nudgilo.PLAY_ALARM"
 internal const val STOP_ALARM = "com.nudgilo.nudgilo.STOP_ALARM"
@@ -80,43 +79,26 @@ internal class ReminderAlarms(private val context: Context) {
     private fun read(file: AtomicFile): ScheduledReminder? =
         runCatching { ScheduledReminder.decode(file.readFully().toString(Charsets.UTF_8)) }.getOrNull()
 
-    fun schedule(reminder: ScheduledReminder, audio: ByteArray?): Boolean {
+    fun schedule(reminder: ScheduledReminder): Boolean {
         val prior = read(reminder.id)
-        val existingAudio = prior?.let(::audioFile)?.takeIf(File::isFile)
-        val saved = when {
-            !reminder.voice -> reminder
-            !audio.isNullOrEmptyBytes() -> reminder.copy(audioName = "${UUID.randomUUID()}.mp3")
-            prior?.spokenText == reminder.spokenText && existingAudio != null ->
-                reminder.copy(audioName = prior.audioName)
-            else -> reminder
-        }
-        val nextAudio = audioFile(saved)
-        val newAudio = nextAudio?.takeIf { it != existingAudio }
-        try {
-            if (audio != null && newAudio != null) write(AtomicFile(newAudio), audio)
-            write(dataFile(saved.id), saved.encode().toByteArray())
-        } catch (error: Exception) {
-            newAudio?.delete()
-            throw error
-        }
+        write(dataFile(reminder.id), reminder.encode().toByteArray())
 
         val exact = try {
-            arm(saved)
+            arm(reminder)
         } catch (error: RuntimeException) {
             runCatching {
                 if (prior != null) {
                     write(dataFile(prior.id), prior.encode().toByteArray())
                     arm(prior)
                 } else {
-                    forget(saved)
-                    disarm(saved.id)
+                    forget(reminder)
+                    disarm(reminder.id)
                 }
             }.onFailure(error::addSuppressed)
-            newAudio?.delete()
             throw error
         }
-        if (existingAudio != nextAudio) existingAudio?.delete()
-        return exact && (saved.voice || notificationsEnabled())
+        prior?.let(::audioFile)?.delete()
+        return exact && (reminder.voice || notificationsEnabled())
     }
 
     private fun arm(reminder: ScheduledReminder): Boolean {
@@ -231,17 +213,36 @@ internal class ReminderAlarms(private val context: Context) {
         }.onFailure { Log.w("NudgiloAlarm", "Could not show alarm notification", it) }
     }
 
+    fun openAlertSoundSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ensureNotificationChannel(playing = false)
+            context.startActivity(
+                Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, ALERT_CHANNEL),
+            )
+        } else {
+            context.startActivity(Intent(android.provider.Settings.ACTION_SOUND_SETTINGS))
+        }
+    }
+
+    @android.annotation.TargetApi(Build.VERSION_CODES.O)
+    private fun ensureNotificationChannel(playing: Boolean) {
+        val channel = if (playing) PLAYBACK_CHANNEL else ALERT_CHANNEL
+        val settings = NotificationChannel(
+            channel,
+            if (playing) "Spoken alarms" else "Reminder alerts",
+            if (playing) NotificationManager.IMPORTANCE_LOW else NotificationManager.IMPORTANCE_HIGH,
+        )
+        if (playing) settings.setSound(null, null)
+        else settings.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), alarmAudioAttributes())
+        notificationManager().createNotificationChannel(settings)
+    }
+
     fun notification(reminder: ScheduledReminder, playing: Boolean): Notification {
         val channel = if (playing) PLAYBACK_CHANNEL else ALERT_CHANNEL
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val settings = NotificationChannel(
-                channel,
-                if (playing) "Spoken alarms" else "Reminder alerts",
-                if (playing) NotificationManager.IMPORTANCE_LOW else NotificationManager.IMPORTANCE_HIGH,
-            )
-            if (playing) settings.setSound(null, null)
-            else settings.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), alarmAudioAttributes())
-            notificationManager().createNotificationChannel(settings)
+            ensureNotificationChannel(playing)
             Notification.Builder(context, channel)
         } else {
             @Suppress("DEPRECATION")
@@ -281,8 +282,6 @@ internal class ReminderAlarms(private val context: Context) {
         return builder.build()
     }
 }
-
-private fun ByteArray?.isNullOrEmptyBytes() = this == null || isEmpty()
 
 private fun reminderUri(action: String, id: String): Uri =
     Uri.Builder().scheme("nudgilo").authority(action).appendPath(id).build()

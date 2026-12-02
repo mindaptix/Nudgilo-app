@@ -57,7 +57,7 @@ class HeroNextCard extends StatelessWidget {
                       width: 7,
                       height: 7,
                       decoration: const BoxDecoration(
-                        color: NColors.success,
+                        color: Colors.white,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -129,7 +129,7 @@ class HeroNextCard extends StatelessWidget {
                             children: [
                               const Icon(
                                 Icons.notifications_active,
-                                color: NColors.success,
+                                color: Colors.white,
                                 size: 12,
                               ),
                               const SizedBox(width: 4),

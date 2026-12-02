@@ -26,6 +26,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Nudgilo schedules the spoken reminder alarms you create.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Nudgilo recognizes your reminder and listens for the word stop to finish recording.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Nudgilo records your voice to turn spoken commands into reminders.</string>
 	<key>NSLocalNetworkUsageDescription</key>

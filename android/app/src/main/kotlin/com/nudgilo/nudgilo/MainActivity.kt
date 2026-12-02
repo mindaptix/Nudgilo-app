@@ -31,6 +31,15 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun handleAlarmMethod(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "openAlertSoundSettings") {
+            try {
+                alarms.openAlertSoundSettings()
+                result.success(null)
+            } catch (error: RuntimeException) {
+                result.error("sound_settings_unavailable", "Could not open sound settings.", null)
+            }
+            return
+        }
         if (call.method != "schedule" && call.method != "cancel") {
             result.notImplemented()
             return
@@ -52,14 +61,13 @@ class MainActivity : FlutterActivity() {
             val spokenText = call.argument<String>("spokenText")?.trim()
                 ?.takeIf { it.isNotEmpty() && it.length <= 4000 }
             val voice = call.argument<Boolean>("voice") ?: true
-            val audio = call.argument<ByteArray>("audio")?.takeIf { it.size <= 5 * 1024 * 1024 }
             if (atMillis == null || atMillis <= System.currentTimeMillis() || title == null || spokenText == null) {
                 result.error("invalid_alarm", "Choose a future time and include reminder text.", null)
                 return
             }
 
             val scheduledExactly = alarms.schedule(
-                ScheduledReminder(id, atMillis, title, spokenText, voice), audio,
+                ScheduledReminder(id, atMillis, title, spokenText, voice),
             )
             if (call.argument<Boolean>("requestPermissions") == true) {
                 runCatching(::requestAlarmPermissions)

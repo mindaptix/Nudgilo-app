@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
+
 import '../models/reminder.dart';
 import '../theme/nudgilo_tokens.dart';
 
@@ -24,18 +25,20 @@ class ReminderCard extends StatelessWidget {
     final timeStr = DateFormat('h:mm a').format(reminder.eventAt);
     final nudgeStr = reminder.leadMinutes == 0
         ? 'Exact time alarm'
-        : '🔔 ${reminder.leadMinutes} min before';
+        : '${reminder.leadMinutes} min before';
 
     return GestureDetector(
       onTap: onTap,
       child: Container(
         margin: const EdgeInsets.only(bottom: 14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: NColors.white,
           borderRadius: BorderRadius.circular(NRadius.lg),
           border: Border.all(
-            color: isDone ? NColors.line : reminder.category.color.withValues(alpha: 0.18),
-            width: 1.5,
+            color: isDone
+                ? NColors.line
+                : NColors.brand.withValues(alpha: 0.16),
+            width: 1.2,
           ),
           boxShadow: [
             BoxShadow(
@@ -54,18 +57,21 @@ class ReminderCard extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Category icon thumbnail
+                    // Monochrome + Purple Category Icon Tile
                     Container(
-                      width: 52,
-                      height: 52,
+                      width: 48,
+                      height: 48,
                       decoration: BoxDecoration(
-                        color: reminder.category.bg,
+                        color: isDone ? NColors.canvas : NColors.brandSoft,
                         borderRadius: BorderRadius.circular(NRadius.md),
                       ),
-                      padding: const EdgeInsets.all(6),
+                      padding: const EdgeInsets.all(12),
                       child: SvgPicture.asset(
-                        reminder.category.illustration,
-                        fit: BoxFit.contain,
+                        reminder.category.icon,
+                        colorFilter: ColorFilter.mode(
+                          isDone ? NColors.muted : NColors.brand,
+                          BlendMode.srcIn,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -81,15 +87,22 @@ class ReminderCard extends StatelessWidget {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2.5,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: reminder.category.bg,
+                                  color: isDone
+                                      ? NColors.canvas
+                                      : NColors.brandSoft,
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
                                   reminder.category.label.toUpperCase(),
                                   style: NText.eyebrow.copyWith(
-                                    color: reminder.category.color,
+                                    color: isDone
+                                        ? NColors.muted
+                                        : NColors.brand,
                                     fontSize: 9.5,
                                   ),
                                 ),
@@ -101,7 +114,9 @@ class ReminderCard extends StatelessWidget {
                           Text(
                             reminder.title,
                             style: NText.h3.copyWith(
-                              decoration: isDone ? TextDecoration.lineThrough : null,
+                              decoration: isDone
+                                  ? TextDecoration.lineThrough
+                                  : null,
                               color: isDone ? NColors.muted : NColors.ink,
                             ),
                           ),
@@ -114,13 +129,15 @@ class ReminderCard extends StatelessWidget {
                               Text(
                                 timeStr,
                                 style: NText.label.copyWith(
-                                  color: reminder.category.color,
+                                  color: isDone ? NColors.muted : NColors.brand,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                               Text(
                                 nudgeStr,
-                                style: NText.caption.copyWith(color: NColors.muted),
+                                style: NText.caption.copyWith(
+                                  color: NColors.muted,
+                                ),
                               ),
                             ],
                           ),
@@ -131,8 +148,12 @@ class ReminderCard extends StatelessWidget {
                     // Checkbox
                     IconButton(
                       icon: Icon(
-                        isDone ? Icons.check_circle : Icons.radio_button_unchecked,
-                        color: isDone ? NColors.labs : NColors.muted.withValues(alpha: 0.5),
+                        isDone
+                            ? Icons.check_circle
+                            : Icons.radio_button_unchecked,
+                        color: isDone
+                            ? NColors.brand
+                            : NColors.muted.withValues(alpha: 0.5),
                         size: 26,
                       ),
                       onPressed: onToggleDone,
@@ -147,19 +168,28 @@ class ReminderCard extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
                   decoration: const BoxDecoration(
-                    color: Color(0xFFFAFAFE),
-                    border: Border(top: BorderSide(color: NColors.line, width: 0.8)),
+                    color: NColors.canvas,
+                    border: Border(
+                      top: BorderSide(color: NColors.line, width: 0.8),
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.checklist_rounded, size: 14, color: NColors.muted),
+                          const Icon(
+                            Icons.checklist_rounded,
+                            size: 14,
+                            color: NColors.muted,
+                          ),
                           const SizedBox(width: 5),
                           Text(
                             'BELONGINGS CHECKLIST',
-                            style: NText.eyebrow.copyWith(fontSize: 9.5, color: NColors.muted),
+                            style: NText.eyebrow.copyWith(
+                              fontSize: 9.5,
+                              color: NColors.muted,
+                            ),
                           ),
                         ],
                       ),
@@ -172,37 +202,48 @@ class ReminderCard extends StatelessWidget {
                           return GestureDetector(
                             onTap: () => onToggleItem?.call(idx),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
                               decoration: BoxDecoration(
                                 color: item.checked
-                                    ? NColors.labsBg
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(NRadius.chip),
+                                    ? NColors.brandSoft
+                                    : NColors.white,
+                                borderRadius: BorderRadius.circular(
+                                  NRadius.chip,
+                                ),
                                 border: Border.all(
-                                  color: item.checked ? NColors.labs : NColors.line,
+                                  color: item.checked
+                                      ? NColors.brand
+                                      : NColors.line,
                                   width: 1,
                                 ),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  if (item.emoji != null) ...[
-                                    Text(item.emoji!, style: const TextStyle(fontSize: 12)),
-                                    const SizedBox(width: 4),
-                                  ],
                                   Text(
                                     item.label,
                                     style: NText.caption.copyWith(
                                       fontWeight: FontWeight.w600,
-                                      color: item.checked ? NColors.labs : NColors.ink,
-                                      decoration: item.checked ? TextDecoration.lineThrough : null,
+                                      color: item.checked
+                                          ? NColors.brand
+                                          : NColors.ink,
+                                      decoration: item.checked
+                                          ? TextDecoration.lineThrough
+                                          : null,
                                     ),
                                   ),
                                   const SizedBox(width: 4),
                                   Icon(
-                                    item.checked ? Icons.check : Icons.circle_outlined,
+                                    item.checked
+                                        ? Icons.check
+                                        : Icons.circle_outlined,
                                     size: 13,
-                                    color: item.checked ? NColors.labs : NColors.muted,
+                                    color: item.checked
+                                        ? NColors.brand
+                                        : NColors.muted,
                                   ),
                                 ],
                               ),
@@ -223,40 +264,38 @@ class ReminderCard extends StatelessWidget {
   Widget _buildSourceBadge(ReminderSource source) {
     String label;
     IconData icon;
-    Color color;
+    final bool isVoice = source == ReminderSource.voice;
 
     switch (source) {
       case ReminderSource.googleCalendar:
         label = 'Calendar';
         icon = Icons.calendar_today_rounded;
-        color = const Color(0xFF4285F4);
         break;
       case ReminderSource.slack:
         label = 'Slack';
         icon = Icons.tag_rounded;
-        color = const Color(0xFFE01E5A);
         break;
       case ReminderSource.gmail:
         label = 'Gmail';
         icon = Icons.mail_outline_rounded;
-        color = const Color(0xFFEA4335);
         break;
       case ReminderSource.voice:
         label = 'Voice AI';
         icon = Icons.graphic_eq_rounded;
-        color = NColors.brand;
         break;
       default:
         label = 'Manual';
         icon = Icons.edit_note_rounded;
-        color = NColors.ink2;
     }
+
+    final color = isVoice ? NColors.brand : NColors.ink2;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
+        color: isVoice ? NColors.brandTint : NColors.canvas,
         borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: NColors.line, width: 0.8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -265,7 +304,11 @@ class ReminderCard extends StatelessWidget {
           const SizedBox(width: 3),
           Text(
             label,
-            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: color),
+            style: TextStyle(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
           ),
         ],
       ),

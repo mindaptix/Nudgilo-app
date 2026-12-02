@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:record/record.dart';
+import 'package:speech_to_text/speech_recognition_result.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 
 import '../models/reminder.dart';
 import '../services/reminder_api.dart';
@@ -25,10 +27,22 @@ class VoiceRecorderScreen extends StatefulWidget {
 }
 
 class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
+  static _VoiceRecorderScreenState? _speechOwner;
+  static final _stopCommand = RegExp(
+    r'(?:^|[\s,.!?;:])stop(?: recording)?[\s,.!?;:]*$',
+    caseSensitive: false,
+  );
+
   final _text = TextEditingController();
+  final _speech = SpeechToText();
+  String _speechWords = '';
+  bool _usingSpeech = false;
+  List<Reminder>? _saved;
+  Timer? _stopWordTimer;
   AudioRecorder? _recorder;
   Directory? _directory;
   Timer? _recordingLimit;
+  Timer? _silenceTimer;
   StreamSubscription<Amplitude>? _levels;
   double _level = 0;
   late bool _capture;
@@ -59,6 +73,12 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
   @override
   void dispose() {
     _recordingLimit?.cancel();
+    _silenceTimer?.cancel();
+    _stopWordTimer?.cancel();
+    if (identical(_speechOwner, this)) {
+      _speechOwner = null;
+      _speech.cancel().ignore();
+    }
     _levels?.cancel();
     _text.dispose();
     final directory = _directory;
@@ -93,8 +113,118 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
     );
   }
 
+  Future<bool> _startSpeech() async {
+    try {
+      final available = await _speech.initialize(
+        onStatus: (status) {
+          if (status == SpeechToText.doneStatus) {
+            _speechOwner?._finishSpeech();
+          }
+        },
+        onError: (_) => _speechOwner?._speechInterrupted(),
+      );
+      if (!mounted || !available) return false;
+      _speechOwner = this;
+      _usingSpeech = true;
+      _speechWords = '';
+      setState(() {
+        _recording = true;
+        _level = 0;
+      });
+      await _speech.listen(
+        onResult: _onSpeechResult,
+        onSoundLevelChange: (level) {
+          if (mounted && _recording && _usingSpeech) {
+            setState(() => _level = (level.abs() / 12).clamp(0.0, 1.0));
+          }
+        },
+        listenOptions: SpeechListenOptions(
+          listenMode: ListenMode.dictation,
+          listenFor: const Duration(seconds: 45),
+          pauseFor: const Duration(seconds: 5),
+          partialResults: true,
+          cancelOnError: true,
+        ),
+      );
+      if (mounted && _usingSpeech) {
+        _recordingLimit = Timer(const Duration(seconds: 45), _finishSpeech);
+      }
+      return true;
+    } catch (_) {
+      if (identical(_speechOwner, this)) _speechOwner = null;
+      _usingSpeech = false;
+      if (mounted) setState(() => _recording = false);
+      return false;
+    }
+  }
+
+  void _onSpeechResult(SpeechRecognitionResult result) {
+    if (!mounted || !_recording || !_usingSpeech) return;
+    setState(() => _speechWords = result.recognizedWords.trim());
+    _stopWordTimer?.cancel();
+    if (_stopCommand.hasMatch(_speechWords)) {
+      if (result.finalResult) {
+        unawaited(_finishSpeech());
+      } else {
+        // Wait briefly so "stop" in the middle of a sentence can be revised.
+        _stopWordTimer = Timer(
+          const Duration(milliseconds: 600),
+          _finishSpeech,
+        );
+      }
+    }
+  }
+
+  void _speechInterrupted() {
+    if (!mounted || !_usingSpeech) return;
+    unawaited(_finishSpeech(autoSave: _stopCommand.hasMatch(_speechWords)));
+  }
+
+  void _setTranscript(String transcript) {
+    _text.text = _needsClarification
+        ? '${_text.text}\n$transcript'
+        : transcript;
+  }
+
+  Future<void> _finishSpeech({bool autoSave = true}) async {
+    if (!mounted || !_recording || !_usingSpeech) return;
+    _usingSpeech = false;
+    _speechOwner = null;
+    _stopWordTimer?.cancel();
+    _recordingLimit?.cancel();
+    final transcript = _speechWords.replaceFirst(_stopCommand, '').trim();
+    setState(() {
+      _recording = false;
+      _processingRecording = true;
+      _busy = true;
+    });
+    try {
+      await _speech.stop();
+    } catch (_) {
+      // The recognizer can already be stopped after its final result.
+    }
+    if (!mounted) return;
+    setState(() {
+      _capture = false;
+      _busy = false;
+    });
+    if (transcript.isEmpty) {
+      setState(
+        () => _message =
+            'No reminder was heard. Try again or type your reminder.',
+      );
+      return;
+    }
+    _setTranscript(transcript);
+    await _parseText(autoSave: autoSave);
+  }
+
   Future<void> _toggleRecording() async {
     if (_busy) return;
+    if (_recording && _usingSpeech) {
+      await _finishSpeech();
+      return;
+    }
     final stopping = _recording;
     setState(() {
       _busy = true;
@@ -102,10 +232,12 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
       _processingRecording = stopping;
       _message = null;
       _draft = null;
+      _saved = null;
     });
     try {
       if (_recording) {
         _recordingLimit?.cancel();
+        _silenceTimer?.cancel();
         await _levels?.cancel();
         _levels = null;
         if (!mounted) return;
@@ -118,11 +250,10 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
         if (!mounted) return;
         final transcript = await widget.api.transcribe(bytes);
         if (!mounted) return;
-        _text.text = _needsClarification
-            ? '${_text.text}\n$transcript'
-            : transcript;
-        await _parseText();
+        _setTranscript(transcript.replaceFirst(_stopCommand, '').trim());
+        await _parseText(autoSave: true);
       } else {
+        if (await _startSpeech() || !mounted) return;
         final recorder = _recorder ??= AudioRecorder();
         final allowed = await recorder.hasPermission();
         if (!mounted) return;
@@ -157,6 +288,13 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
             .onAmplitudeChanged(const Duration(milliseconds: 100))
             .listen((amplitude) {
               if (mounted && _recording) {
+                if (amplitude.current.isFinite && amplitude.current > -40) {
+                  _silenceTimer?.cancel();
+                  _silenceTimer = Timer(
+                    const Duration(seconds: 3),
+                    _toggleRecording,
+                  );
+                }
                 setState(
                   () =>
                       _level = ((amplitude.current + 55) / 55).clamp(0.0, 1.0),
@@ -180,7 +318,7 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
     }
   }
 
-  Future<void> _parseText() async {
+  Future<void> _parseText({bool autoSave = false}) async {
     final command = _text.text.trim();
     if (command.isEmpty) {
       setState(() => _message = 'Enter a task and when to remind you.');
@@ -200,6 +338,12 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
         _needsClarification = _message != null;
         _draft = _needsClarification ? null : result;
       });
+      if (autoSave &&
+          !_needsClarification &&
+          result['reminders'] is List &&
+          (result['reminders'] as List).isNotEmpty) {
+        await _save(stayOnScreen: true);
+      }
     } catch (error) {
       _error(
         error,
@@ -210,7 +354,7 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool stayOnScreen = false}) async {
     setState(() {
       _busy = true;
       _message = null;
@@ -219,7 +363,15 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
       final onSaved = widget.onRemindersCreated;
       final reminders = await widget.api.saveDraft(_draft!);
       await onSaved(reminders);
-      if (mounted) Navigator.of(context).pop();
+      if (!mounted) return;
+      if (stayOnScreen) {
+        setState(() {
+          _saved = reminders;
+          _draft = null;
+        });
+      } else {
+        Navigator.of(context).pop();
+      }
     } catch (error) {
       _error(
         error,
@@ -289,7 +441,22 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
           style: NText.h2.copyWith(color: Colors.white),
         ),
         if (_recording) ...[
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(
+              !_usingSpeech
+                  ? 'Pause when you’re done. Recording will finish automatically.'
+                  : _speechWords.isEmpty
+                  ? 'Say “stop” when you’re done.'
+                  : _speechWords,
+              textAlign: TextAlign.center,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white),
+            ),
+          ),
+          const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: _busy ? null : _toggleRecording,
             icon: const Icon(Icons.stop_rounded),
@@ -307,7 +474,7 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
       children: [
         TextField(
           controller: _text,
-          enabled: !_busy && !_recording,
+          enabled: !_busy && !_recording && _saved == null,
           maxLength: 2000,
           maxLines: 3,
           style: const TextStyle(color: Colors.white),
@@ -331,7 +498,29 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
         if (_message != null)
           Text(_message!, style: const TextStyle(color: Colors.white)),
         if (_busy) const LinearProgressIndicator(),
-        if (_draft case {'reminders': final List reminders}) ...[
+        if (_saved case final reminders?) ...[
+          const Text(
+            'Reminder saved',
+            style: TextStyle(color: Colors.white, fontSize: 22),
+          ),
+          for (final reminder in reminders)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              textColor: Colors.white,
+              leading: const Icon(
+                Icons.check_circle_outline,
+                color: Colors.white,
+              ),
+              title: Text(reminder.title),
+              subtitle: Text(
+                DateFormat.yMMMd().add_jm().format(reminder.nudgeAt),
+              ),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Done'),
+          ),
+        ] else if (_draft case {'reminders': final List reminders}) ...[
           for (final reminder in reminders)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -351,7 +540,7 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
             onPressed: _busy || _recording ? null : _parseText,
             child: const Text('Review reminder'),
           ),
-        if (_supportsRecording)
+        if (_supportsRecording && _saved == null)
           FilledButton.tonalIcon(
             onPressed: _busy ? null : _toggleRecording,
             icon: Icon(_recording ? Icons.stop : Icons.mic),
