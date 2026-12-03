@@ -22,240 +22,245 @@ class ReminderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDone = reminder.status == ReminderStatus.done;
-    final timeStr = DateFormat('h:mm a').format(reminder.eventAt);
-    final nudgeStr = reminder.leadMinutes == 0
-        ? 'Exact time alarm'
-        : '${reminder.leadMinutes} min before';
+    final timeNum = DateFormat('h:mm').format(reminder.eventAt);
+    final timeAmPm = DateFormat('a').format(reminder.eventAt);
+    final nudgeTimeStr = DateFormat('h:mm a').format(reminder.nudgeAt);
+    final nudgeStr =
+        reminder.leadMinutes == 0 ? 'Exact alarm' : '🔔 $nudgeTimeStr';
 
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 14),
-        decoration: BoxDecoration(
-          color: NColors.white,
-          borderRadius: BorderRadius.circular(NRadius.lg),
-          border: Border.all(
-            color: isDone
-                ? NColors.line
-                : NColors.brand.withValues(alpha: 0.16),
-            width: 1.2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              offset: const Offset(0, 4),
-              blurRadius: 12,
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(NRadius.lg),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Left 50px right-aligned time column (matches .t-time)
+            SizedBox(
+              width: 50,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    // Monochrome + Purple Category Icon Tile
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: isDone ? NColors.canvas : NColors.brandSoft,
-                        borderRadius: BorderRadius.circular(NRadius.md),
-                      ),
-                      padding: const EdgeInsets.all(12),
-                      child: SvgPicture.asset(
-                        reminder.category.icon,
-                        colorFilter: ColorFilter.mode(
-                          isDone ? NColors.muted : NColors.brand,
-                          BlendMode.srcIn,
-                        ),
+                    Text(
+                      timeNum,
+                      style: NText.label.copyWith(
+                        color: isDone ? NColors.muted : NColors.ink,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(width: 14),
-
-                    // Main Info
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2.5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isDone
-                                      ? NColors.canvas
-                                      : NColors.brandSoft,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  reminder.category.label.toUpperCase(),
-                                  style: NText.eyebrow.copyWith(
-                                    color: isDone
-                                        ? NColors.muted
-                                        : NColors.brand,
-                                    fontSize: 9.5,
-                                  ),
-                                ),
-                              ),
-                              _buildSourceBadge(reminder.source),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            reminder.title,
-                            style: NText.h3.copyWith(
-                              decoration: isDone
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                              color: isDone ? NColors.muted : NColors.ink,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                timeStr,
-                                style: NText.label.copyWith(
-                                  color: isDone ? NColors.muted : NColors.brand,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                nudgeStr,
-                                style: NText.caption.copyWith(
-                                  color: NColors.muted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                    Text(
+                      timeAmPm,
+                      style: NText.caption.copyWith(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
                       ),
-                    ),
-
-                    // Checkbox
-                    IconButton(
-                      icon: Icon(
-                        isDone
-                            ? Icons.check_circle
-                            : Icons.radio_button_unchecked,
-                        color: isDone
-                            ? NColors.brand
-                            : NColors.muted.withValues(alpha: 0.5),
-                        size: 26,
-                      ),
-                      onPressed: onToggleDone,
                     ),
                   ],
                 ),
               ),
+            ),
+            const SizedBox(width: 12),
 
-              // Checklist Items if any
-              if (reminder.items.isNotEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                  decoration: const BoxDecoration(
-                    color: NColors.canvas,
-                    border: Border(
-                      top: BorderSide(color: NColors.line, width: 0.8),
-                    ),
+            // Card with thick 4px left border (matches .t-card)
+            Expanded(
+              child: Opacity(
+                opacity: isDone ? 0.55 : 1.0,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: NColors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: NColors.line),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.checklist_rounded,
-                            size: 14,
-                            color: NColors.muted,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(19),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          left: BorderSide(
+                            color: reminder.category.color,
+                            width: 4,
                           ),
-                          const SizedBox(width: 5),
-                          Text(
-                            'BELONGINGS CHECKLIST',
-                            style: NText.eyebrow.copyWith(
-                              fontSize: 9.5,
-                              color: NColors.muted,
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(13),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: 52,
+                                  height: 52,
+                                  decoration: BoxDecoration(
+                                    color: reminder.category.bg,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  padding: const EdgeInsets.all(3),
+                                  child: SvgPicture.asset(
+                                    reminder.category.illustration,
+                                    fit: BoxFit.contain,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        reminder.title,
+                                        style: NText.h3.copyWith(
+                                          fontSize: 14,
+                                          decoration: isDone
+                                              ? TextDecoration.lineThrough
+                                              : null,
+                                          color: NColors.ink,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            nudgeStr,
+                                            style: NText.caption.copyWith(
+                                              fontSize: 11.5,
+                                              color: NColors.muted,
+                                            ),
+                                          ),
+                                          if (reminder.items.isNotEmpty)
+                                            Text(
+                                              '· 🎒 ${reminder.items.length} items',
+                                              style: NText.caption.copyWith(
+                                                fontSize: 11.5,
+                                              ),
+                                            ),
+                                          _buildSourceBadge(reminder.source),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 7),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 9,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: reminder.category.bg,
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                        child: Text(
+                                          reminder.category.label.toUpperCase(),
+                                          style: NText.eyebrow.copyWith(
+                                            color: reminder.category.color,
+                                            fontSize: 10,
+                                            letterSpacing: 0.2,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                GestureDetector(
+                                  onTap: onToggleDone,
+                                  child: Container(
+                                    width: 30,
+                                    height: 30,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: isDone
+                                          ? NColors.labs
+                                          : Colors.transparent,
+                                      border: Border.all(
+                                        color: isDone
+                                            ? NColors.labs
+                                            : const Color(0xFFD7D2E6),
+                                        width: 2,
+                                      ),
+                                    ),
+                                    child: isDone
+                                        ? const Icon(
+                                            Icons.check_rounded,
+                                            size: 16,
+                                            color: Colors.white,
+                                          )
+                                        : null,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
+                          if (reminder.items.isNotEmpty)
+                            Container(
+                              width: double.infinity,
+                              padding:
+                                  const EdgeInsets.fromLTRB(13, 8, 13, 10),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFFAFAFE),
+                                border: Border(
+                                  top: BorderSide(
+                                    color: NColors.line,
+                                    width: 0.8,
+                                  ),
+                                ),
+                              ),
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: List.generate(reminder.items.length,
+                                    (idx) {
+                                  final item = reminder.items[idx];
+                                  return GestureDetector(
+                                    onTap: () => onToggleItem?.call(idx),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: item.checked
+                                            ? NColors.labsBg
+                                            : NColors.white,
+                                        borderRadius:
+                                            BorderRadius.circular(NRadius.chip),
+                                        border: Border.all(
+                                          color: item.checked
+                                              ? NColors.labs
+                                              : NColors.line,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        item.label,
+                                        style: NText.caption.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          color: item.checked
+                                              ? NColors.labs
+                                              : NColors.ink,
+                                          decoration: item.checked
+                                              ? TextDecoration.lineThrough
+                                              : null,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }),
+                              ),
+                            ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: List.generate(reminder.items.length, (idx) {
-                          final item = reminder.items[idx];
-                          return GestureDetector(
-                            onTap: () => onToggleItem?.call(idx),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: item.checked
-                                    ? NColors.brandSoft
-                                    : NColors.white,
-                                borderRadius: BorderRadius.circular(
-                                  NRadius.chip,
-                                ),
-                                border: Border.all(
-                                  color: item.checked
-                                      ? NColors.brand
-                                      : NColors.line,
-                                  width: 1,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    item.label,
-                                    style: NText.caption.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      color: item.checked
-                                          ? NColors.brand
-                                          : NColors.ink,
-                                      decoration: item.checked
-                                          ? TextDecoration.lineThrough
-                                          : null,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Icon(
-                                    item.checked
-                                        ? Icons.check
-                                        : Icons.circle_outlined,
-                                    size: 13,
-                                    color: item.checked
-                                        ? NColors.brand
-                                        : NColors.muted,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-            ],
-          ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -264,54 +269,58 @@ class ReminderCard extends StatelessWidget {
   Widget _buildSourceBadge(ReminderSource source) {
     String label;
     IconData icon;
-    final bool isVoice = source == ReminderSource.voice;
+    Color color;
 
     switch (source) {
       case ReminderSource.googleCalendar:
         label = 'Calendar';
         icon = Icons.calendar_today_rounded;
+        color = const Color(0xFF1A73E8);
         break;
       case ReminderSource.slack:
         label = 'Slack';
         icon = Icons.tag_rounded;
+        color = const Color(0xFF4A154B);
         break;
       case ReminderSource.gmail:
         label = 'Gmail';
         icon = Icons.mail_outline_rounded;
+        color = const Color(0xFFEA4335);
         break;
       case ReminderSource.voice:
-        label = 'Voice AI';
+        label = 'Voice';
         icon = Icons.graphic_eq_rounded;
+        color = NColors.brand;
         break;
       default:
         label = 'Manual';
         icon = Icons.edit_note_rounded;
+        color = NColors.ink2;
     }
 
-    final color = isVoice ? NColors.brand : NColors.ink2;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: isVoice ? NColors.brandTint : NColors.canvas,
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: NColors.line, width: 0.8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 10, color: color),
-          const SizedBox(width: 3),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('· ', style: NText.caption),
+        Container(
+          width: 14,
+          height: 14,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(4),
           ),
-        ],
-      ),
+          child: Icon(icon, size: 9, color: Colors.white),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: NText.caption.copyWith(
+            color: NColors.ink2,
+            fontWeight: FontWeight.w700,
+            fontSize: 11.5,
+          ),
+        ),
+      ],
     );
   }
 }

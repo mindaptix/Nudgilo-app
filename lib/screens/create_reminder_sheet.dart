@@ -1,23 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../models/reminder.dart';
 import '../services/reminder_api.dart';
 import '../theme/nudgilo_tokens.dart';
 
 class CreateReminderSheet extends StatefulWidget {
-  final Future<void> Function(Reminder newReminder) onCreated;
+  final Future<Reminder> Function(Reminder newReminder) onCreated;
 
-  const CreateReminderSheet({super.key, required this.onCreated});
+  const CreateReminderSheet({
+    super.key,
+    required this.onCreated,
+    this.initialLeadMinutes = 0,
+  });
+
+  final int initialLeadMinutes;
 
   @override
   State<CreateReminderSheet> createState() => _CreateReminderSheetState();
 }
 
 class _CreateReminderSheetState extends State<CreateReminderSheet> {
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final _titleController = TextEditingController();
   final _itemController = TextEditingController();
   ReminderCategory _selectedCategory = ReminderCategory.meeting;
-  int _leadMinutes = 0;
+  late int _leadMinutes = widget.initialLeadMinutes;
   DateTime _eventTime = DateTime.now().add(const Duration(hours: 1));
   final List<ChecklistItem> _items = [];
   bool _saving = false;
@@ -39,6 +47,14 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
     }
   }
 
+  void _showSnackBar(String message) {
+    _messengerKey.currentState
+      ?..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.fixed),
+      );
+  }
+
   Future<void> _chooseTime() async {
     final now = DateTime.now();
     final date = await showDatePicker(
@@ -48,12 +64,21 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
       lastDate: DateTime(now.year + 10, 12, 31),
     );
     if (!mounted || date == null) return;
-    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_eventTime));
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_eventTime),
+    );
     if (!mounted || time == null) return;
-    final selected = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    final selected = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
     if (selected.hour != time.hour || selected.minute != time.minute) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('That time is skipped by a clock change. Choose another time.')),
+      _showSnackBar(
+        'That time is skipped by a clock change. Choose another time.',
       );
       return;
     }
@@ -61,11 +86,10 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a reminder title')),
-      );
+      _showSnackBar('Please enter a reminder title');
       return;
     }
 
@@ -81,12 +105,16 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
 
     setState(() => _saving = true);
     try {
-      await widget.onCreated(reminder);
-      if (mounted) Navigator.of(context).pop();
+      final saved = await widget.onCreated(reminder);
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop(saved);
+      }
     } catch (error) {
       if (!mounted) return;
-      final message = error is ReminderApiException ? error.message : 'Could not save the reminder. Check your server connection.';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      final message = error is ReminderApiException
+          ? error.message
+          : 'Could not save the reminder. Check your server connection.';
+      _showSnackBar(message);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -94,221 +122,291 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.85,
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(NRadius.sheet)),
-      ),
-      child: Column(
-        children: [
-          const SizedBox(height: 12),
-          Container(
-            width: 44,
-            height: 5,
-            decoration: BoxDecoration(
-              color: NColors.line,
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Create Reminder', style: NText.h2),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.of(context).pop(),
+    return PopScope(
+      canPop: !_saving,
+      child: ScaffoldMessenger(
+        key: _messengerKey,
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              height: MediaQuery.of(context).size.height * 0.85,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(NRadius.sheet),
                 ),
-              ],
-            ),
-          ),
-
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Title Input
-                  TextField(
-                    controller: _titleController,
-                    autofocus: true,
-                    style: NText.h3,
-                    decoration: InputDecoration(
-                      hintText: 'What do you want to be nudged for?',
-                      hintStyle: NText.h3.copyWith(color: NColors.muted),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(NRadius.md),
-                        borderSide: const BorderSide(color: NColors.line),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(NRadius.md),
-                        borderSide: const BorderSide(color: NColors.brand, width: 1.8),
+              ),
+              child: SafeArea(
+                top: false,
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    const SizedBox(height: 12),
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: NColors.line,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 14),
 
-                  const SizedBox(height: 20),
-
-                  OutlinedButton.icon(
-                    onPressed: _saving ? null : _chooseTime,
-                    icon: const Icon(Icons.schedule),
-                    label: Text(DateFormat.yMMMd().add_jm().format(_eventTime)),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Category Selector
-                  Text('CATEGORY', style: NText.eyebrow),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: ReminderCategory.values.map((cat) {
-                      final isSelected = cat == _selectedCategory;
-                      return ChoiceChip(
-                        label: Text(cat.label),
-                        selected: isSelected,
-                        selectedColor: cat.color,
-                        backgroundColor: cat.bg,
-                        labelStyle: NText.label.copyWith(
-                          color: isSelected ? Colors.white : cat.color,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(NRadius.chip),
-                          side: BorderSide(
-                            color: isSelected ? cat.color : Colors.transparent,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text('Create Reminder', style: NText.h2),
                           ),
-                        ),
-                        onSelected: (selected) {
-                          if (selected) setState(() => _selectedCategory = cat);
-                        },
-                      );
-                    }).toList(),
-                  ),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: _saving
+                                ? null
+                                : () => Navigator.of(context).pop(),
+                          ),
+                        ],
+                      ),
+                    ),
 
-                  const SizedBox(height: 24),
-
-                  // Lead Time Selector
-                  Text('LEAD TIME (NUDGE BEFORE)', style: NText.eyebrow),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [0, 5, 10, 15, 30].map((mins) {
-                      final isSelected = mins == _leadMinutes;
-                      return Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 3),
-                          child: OutlinedButton(
-                            onPressed: () => setState(() => _leadMinutes = mins),
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: isSelected ? NColors.brandSoft : Colors.white,
-                              side: BorderSide(
-                                color: isSelected ? NColors.brand : NColors.line,
-                                width: isSelected ? 1.6 : 1,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 10,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Title Input
+                          TextField(
+                            controller: _titleController,
+                            autofocus: true,
+                            style: NText.h3,
+                            decoration: InputDecoration(
+                              hintText: 'What do you want to be nudged for?',
+                              hintStyle: NText.h3.copyWith(
+                                color: NColors.muted,
                               ),
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(NRadius.chip),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(NRadius.md),
+                                borderSide: const BorderSide(
+                                  color: NColors.line,
+                                ),
                               ),
-                            ),
-                            child: Text(
-                              mins == 0 ? 'Exact' : '${mins}m',
-                              style: NText.caption.copyWith(
-                                color: isSelected ? NColors.brand : NColors.ink,
-                                fontWeight: FontWeight.w700,
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(NRadius.md),
+                                borderSide: const BorderSide(
+                                  color: NColors.brand,
+                                  width: 1.8,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
 
-                  const SizedBox(height: 24),
+                          const SizedBox(height: 20),
 
-                  // Belongings / Checklist Section
-                  Text('BELONGINGS CHECKLIST (OPTIONAL)', style: NText.eyebrow),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _itemController,
-                          decoration: InputDecoration(
-                            hintText: 'e.g. Charger, Keys, Wallet',
-                            hintStyle: NText.body.copyWith(color: NColors.muted),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(NRadius.md),
-                              borderSide: const BorderSide(color: NColors.line),
+                          OutlinedButton.icon(
+                            onPressed: _saving ? null : _chooseTime,
+                            icon: const Icon(Icons.schedule),
+                            label: Text(
+                              DateFormat.yMMMd().add_jm().format(_eventTime),
                             ),
                           ),
-                          onSubmitted: (_) => _addItem(),
+                          const SizedBox(height: 20),
+
+                          // Category Selector
+                          Text('CATEGORY', style: NText.eyebrow),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: ReminderCategory.values.map((cat) {
+                              final isSelected = cat == _selectedCategory;
+                              return ChoiceChip(
+                                label: Text(cat.label),
+                                selected: isSelected,
+                                selectedColor: cat.color,
+                                backgroundColor: cat.bg,
+                                labelStyle: NText.label.copyWith(
+                                  color: isSelected ? Colors.white : cat.color,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    NRadius.chip,
+                                  ),
+                                  side: BorderSide(
+                                    color: isSelected
+                                        ? cat.color
+                                        : Colors.transparent,
+                                  ),
+                                ),
+                                onSelected: (selected) {
+                                  if (selected) {
+                                    setState(() => _selectedCategory = cat);
+                                  }
+                                },
+                              );
+                            }).toList(),
+                          ),
+
+                          const SizedBox(height: 24),
+
+                          // Lead Time Selector
+                          Text(
+                            'LEAD TIME (NUDGE BEFORE)',
+                            style: NText.eyebrow,
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [0, 5, 10, 15, 30].map((mins) {
+                              final isSelected = mins == _leadMinutes;
+                              return Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 3,
+                                  ),
+                                  child: OutlinedButton(
+                                    onPressed: () =>
+                                        setState(() => _leadMinutes = mins),
+                                    style: OutlinedButton.styleFrom(
+                                      backgroundColor: isSelected
+                                          ? NColors.brandSoft
+                                          : Colors.white,
+                                      side: BorderSide(
+                                        color: isSelected
+                                            ? NColors.brand
+                                            : NColors.line,
+                                        width: isSelected ? 1.6 : 1,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          NRadius.chip,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      mins == 0 ? 'Exact' : '${mins}m',
+                                      style: NText.caption.copyWith(
+                                        color: isSelected
+                                            ? NColors.brand
+                                            : NColors.ink,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+
+                          const SizedBox(height: 24),
+
+                          // Belongings / Checklist Section
+                          Text(
+                            'BELONGINGS CHECKLIST (OPTIONAL)',
+                            style: NText.eyebrow,
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _itemController,
+                                  decoration: InputDecoration(
+                                    hintText: 'e.g. Charger, Keys, Wallet',
+                                    hintStyle: NText.body.copyWith(
+                                      color: NColors.muted,
+                                    ),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 10,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        NRadius.md,
+                                      ),
+                                      borderSide: const BorderSide(
+                                        color: NColors.line,
+                                      ),
+                                    ),
+                                  ),
+                                  onSubmitted: (_) => _addItem(),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton.filled(
+                                onPressed: _addItem,
+                                icon: const Icon(Icons.add),
+                                style: IconButton.styleFrom(
+                                  backgroundColor: _selectedCategory.color,
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          if (_items.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: _items.map((it) {
+                                return Chip(
+                                  label: Text(it.label, style: NText.caption),
+                                  deleteIcon: const Icon(Icons.close, size: 14),
+                                  onDeleted: () =>
+                                      setState(() => _items.remove(it)),
+                                  backgroundColor: const Color(0xFFF7F6FB),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      NRadius.chip,
+                                    ),
+                                    side: const BorderSide(color: NColors.line),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+
+                    // Save button
+                    Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: ElevatedButton(
+                          onPressed: _saving ? null : _save,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _selectedCategory.color,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                NRadius.button,
+                              ),
+                            ),
+                            textStyle: NText.button,
+                          ),
+                          child: const Text('Save Reminder'),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      IconButton.filled(
-                        onPressed: _addItem,
-                        icon: const Icon(Icons.add),
-                        style: IconButton.styleFrom(
-                          backgroundColor: _selectedCategory.color,
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  if (_items.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: _items.map((it) {
-                        return Chip(
-                          label: Text(it.label, style: NText.caption),
-                          deleteIcon: const Icon(Icons.close, size: 14),
-                          onDeleted: () => setState(() => _items.remove(it)),
-                          backgroundColor: const Color(0xFFF7F6FB),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(NRadius.chip),
-                            side: const BorderSide(color: NColors.line),
-                          ),
-                        );
-                      }).toList(),
                     ),
                   ],
-                ],
-              ),
-            ),
-          ),
-
-          // Save button
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                onPressed: _saving ? null : _save,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _selectedCategory.color,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(NRadius.button),
-                  ),
-                  textStyle: NText.button,
                 ),
-                child: const Text('Save Reminder'),
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

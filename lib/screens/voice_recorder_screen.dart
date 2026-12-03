@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import 'package:record/record.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
@@ -16,10 +17,12 @@ class VoiceRecorderScreen extends StatefulWidget {
   const VoiceRecorderScreen({
     super.key,
     required this.api,
+    this.localeId,
     required this.onRemindersCreated,
   });
 
   final ReminderApi api;
+  final String? localeId;
   final Future<void> Function(List<Reminder>) onRemindersCreated;
 
   @override
@@ -139,6 +142,7 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
           }
         },
         listenOptions: SpeechListenOptions(
+          localeId: widget.localeId,
           listenMode: ListenMode.dictation,
           listenFor: const Duration(seconds: 45),
           pauseFor: const Duration(seconds: 5),
@@ -389,13 +393,57 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
       child: SafeArea(
         child: Column(
           children: [
-            Align(
-              alignment: Alignment.centerRight,
-              child: IconButton(
-                tooltip: 'Close',
-                color: Colors.white,
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.of(context).pop(),
+            // Top bar matching .v-top in prototype
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _GlassIconBtn(
+                    icon: Icons.close_rounded,
+                    tooltip: 'Close',
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.14),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: const BoxDecoration(
+                            color: NColors.success,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          _recording ? 'Hinglish' : 'Auto-detect',
+                          style: NText.caption.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _GlassIconBtn(
+                    icon: Icons.edit_outlined,
+                    tooltip: 'Type instead',
+                    onTap: () => setState(() => _capture = false),
+                  ),
+                ],
               ),
             ),
             Expanded(child: _capture ? _buildCapture() : _buildReview()),
@@ -405,148 +453,510 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
     ),
   );
 
-  Widget _buildCapture() => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
+  static const _samples = [
+    (
+      'MEETING',
+      ReminderCategory.meeting,
+      '“Meri aaj 10 baje Rahul ke saath meeting hai. 10 minute pehle…”',
+      'Meri aaj 10 baje Rahul ke saath meeting hai. 10 minute pehle remind kara dena.',
+    ),
+    (
+      'BUS ARRIVAL',
+      ReminderCategory.travel,
+      '“Bus mein charger laga raha hoon. Meri bus 5 baje pahunchegi, 1…”',
+      'Bus mein charger laga raha hoon. Meri bus 5 baje pahunchegi, 10 minute pehle yaad dila dena.',
+    ),
+    (
+      'HOTEL CHECKOUT',
+      ReminderCategory.hotel,
+      '“Kal 11 baje hotel se checkout hai. Charger, wallet aur key car…”',
+      'Kal 11 baje hotel se checkout hai. Charger, wallet aur key card check karwa dena.',
+    ),
+    (
+      'MULTIPLE REMINDERS',
+      ReminderCategory.wake,
+      '“Mujhe 7 baje utha dena, aur 10 baje meri Alex ke saath meeting…”',
+      'Mujhe 7 baje utha dena, aur 10 baje meri Alex ke saath meeting hai.',
+    ),
+  ];
+
+  Widget _buildCapture() {
+    final waveHeights = [
+      14.0,
+      26.0,
+      40.0,
+      22.0,
+      34.0,
+      46.0,
+      18.0,
+      30.0,
+      42.0,
+      24.0,
+      36.0,
+      20.0,
+      44.0,
+      28.0,
+      16.0,
+      38.0,
+      26.0,
+      46.0,
+      20.0,
+      32.0,
+      40.0,
+      18.0,
+      28.0,
+      36.0,
+    ];
+
+    return Column(
       children: [
-        if (_recording)
-          SizedBox(
-            height: 96,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 10, 22, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final weight in [0.45, 0.7, 0.9, 1.0, 0.8, 0.65, 0.4])
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 100),
-                    width: 8,
-                    height: 10 + 66 * weight * _level,
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              if (_processingRecording) ...[
+                                const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Color(0xFFFF8FC7),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                              ] else if (_recording) ...[
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFFFF4FA3),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  _recording
+                                      ? 'LISTENING…'
+                                      : _processingRecording
+                                      ? 'PROCESSING RECORDING…'
+                                      : 'TAP THE MIC AND SPEAK',
+                                  style: NText.eyebrow.copyWith(
+                                    color: const Color(0xFFB8AAFF),
+                                    fontSize: 11.5,
+                                    letterSpacing: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            _recording && _speechWords.isNotEmpty
+                                ? '“$_speechWords”'
+                                : '“What should I remind you about?”',
+                            style: NText.transcript.copyWith(
+                              color: _recording && _speechWords.isNotEmpty
+                                  ? Colors.white
+                                  : const Color(0xFFC9BFFF),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    SvgPicture.asset(
+                      mascotAsset(MascotMood.wave, onDark: true),
+                      width: 78,
+                      height: 78,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                if (!_processingRecording)
+                  for (final (label, cat, preview, fullText) in _samples)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: GestureDetector(
+                        onTap: _busy
+                            ? null
+                            : () {
+                                setState(() {
+                                  _capture = false;
+                                  _text.text = fullText;
+                                });
+                                unawaited(_parseText());
+                              },
+                        child: Container(
+                          padding: const EdgeInsets.all(13),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.06),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.11),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 46,
+                                height: 46,
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.9),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: SvgPicture.asset(cat.illustration),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      label,
+                                      style: NText.eyebrow.copyWith(
+                                        color: const Color(0xFFFFB1D8),
+                                        fontSize: 10,
+                                        letterSpacing: 1.0,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      preview,
+                                      style: NText.caption.copyWith(
+                                        color: const Color(0xFFE6E0FF),
+                                        fontSize: 12.5,
+                                        height: 1.4,
+                                      ),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
               ],
             ),
-          )
-        else
-          const CircularProgressIndicator(color: Colors.white),
-        const SizedBox(height: 24),
-        Text(
-          _recording
-              ? 'Listening…'
-              : _processingRecording
-              ? 'Processing recording…'
-              : 'Starting microphone…',
-          style: NText.h2.copyWith(color: Colors.white),
+          ),
         ),
-        if (_recording) ...[
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Text(
-              !_usingSpeech
-                  ? 'Pause when you’re done. Recording will finish automatically.'
-                  : _speechWords.isEmpty
-                  ? 'Say “stop” when you’re done.'
-                  : _speechWords,
-              textAlign: TextAlign.center,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white),
+
+        // Bottom Glowing Orb + Waveform + Hint
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 6, 22, 18),
+          child: Column(
+            children: [
+              GestureDetector(
+                onTap: _busy ? null : _toggleRecording,
+                child: Container(
+                  width: 108,
+                  height: 108,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: NColors.aiGradient,
+                    border: Border.all(
+                      color: _recording
+                          ? const Color(0xFFFF4FA3).withValues(alpha: 0.55)
+                          : Colors.white.withValues(alpha: 0.18),
+                      width: _recording ? 4 : 2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFA23DF5)
+                            .withValues(alpha: _recording ? 0.65 : 0.45),
+                        blurRadius: _recording ? 44 : 28,
+                        spreadRadius: _recording ? 6 : 2,
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Icon(
+                      _recording ? Icons.stop_rounded : Icons.mic_rounded,
+                      color: Colors.white,
+                      size: 36,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                height: 32,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (final h in waveHeights)
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 100),
+                        width: 3.5,
+                        height: _recording ? (6 + (h * 0.55 * _level)) : 4,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(4),
+                          color: _recording
+                              ? const Color(0xFFFF8FC7)
+                              : Colors.white.withValues(alpha: 0.3),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _recording
+                    ? 'Tap to stop · Say “stop” when you’re done'
+                    : 'Hindi, English or Hinglish — all good.',
+                style: NText.caption.copyWith(
+                  color: const Color(0xFFB8AAFF),
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildReview() => SingleChildScrollView(
+    padding: const EdgeInsets.all(22),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(NRadius.lg),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          ),
+          child: TextField(
+            controller: _text,
+            enabled: !_busy && !_recording && _saved == null,
+            maxLength: 2000,
+            maxLines: 3,
+            style: const TextStyle(color: Colors.white, fontSize: 15),
+            onChanged: (_) {
+              if (_draft != null || _message != null) {
+                setState(() {
+                  _draft = null;
+                  _message = null;
+                });
+              }
+            },
+            decoration: const InputDecoration(
+              labelText: 'Reminder command',
+              hintText: 'At 10 AM, remind me to go to the office and take my charger, earphones, and lunch.',
+              labelStyle: TextStyle(color: Color(0xFFC9BFFF)),
+              hintStyle: TextStyle(color: Colors.white54),
+              counterStyle: TextStyle(color: Colors.white54),
+              border: InputBorder.none,
             ),
           ),
+        ),
+        if (_message != null) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SvgPicture.asset(
+                  mascotAsset(MascotMood.talk),
+                  width: 34,
+                  height: 34,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _message!,
+                    style: NText.label.copyWith(color: NColors.ink),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (_busy) ...[
           const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: _busy ? null : _toggleRecording,
-            icon: const Icon(Icons.stop_rounded),
-            label: const Text('Stop recording'),
+          const LinearProgressIndicator(color: Color(0xFFFF8FC7)),
+        ],
+        const SizedBox(height: 16),
+        if (_saved case final reminders?) ...[
+          Center(
+            child: SvgPicture.asset(
+              mascotAsset(MascotMood.cheer, onDark: true),
+              width: 80,
+              height: 80,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Reminder saved',
+            style: NText.h2.copyWith(color: Colors.white),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 12),
+          for (final reminder in reminders)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: ListTile(
+                leading: const Icon(
+                  Icons.check_circle_rounded,
+                  color: NColors.labs,
+                ),
+                title: Text(reminder.title, style: NText.h3),
+                subtitle: Text(
+                  DateFormat.yMMMd().add_jm().format(reminder.nudgeAt),
+                  style: NText.caption,
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: NSpace.buttonHeight,
+            child: ElevatedButton(
+              onPressed: () => Navigator.of(context).pop(),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: NColors.brandInk,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(NRadius.button),
+                ),
+                textStyle: NText.button,
+              ),
+              child: const Text('Done'),
+            ),
+          ),
+        ] else if (_draft case {'reminders': final List reminders}) ...[
+          for (final reminder in reminders)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: ListTile(
+                title: Text(reminder['title'] as String, style: NText.h3),
+                subtitle: Text(
+                  'Alert at ${DateFormat.yMMMd().add_jm().format(DateTime.parse(reminder['nudgeAt'] as String).toLocal())}'
+                  '${reminder['spokenText'] == null ? '' : '\n\n“${reminder['spokenText']}”'}',
+                  style: NText.caption,
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: NSpace.buttonHeight,
+            child: ElevatedButton(
+              onPressed: _busy ? null : _save,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: NColors.brandInk,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(NRadius.button),
+                ),
+                textStyle: NText.button,
+              ),
+              child: Text(reminders.length == 1 ? 'Set alarm' : 'Set alarms'),
+            ),
+          ),
+        ] else
+          SizedBox(
+            height: NSpace.buttonHeight,
+            child: ElevatedButton(
+              onPressed: _busy || _recording ? null : _parseText,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: NColors.brandInk,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(NRadius.button),
+                ),
+                textStyle: NText.button,
+              ),
+              child: const Text('Review reminder'),
+            ),
+          ),
+        if (_supportsRecording && _saved == null) ...[
+          const SizedBox(height: 10),
+          SizedBox(
+            height: NSpace.buttonHeight,
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : _toggleRecording,
+              icon: Icon(_recording ? Icons.stop : Icons.mic),
+              label: Text(
+                _recording ? 'Stop and transcribe' : 'Record command',
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.25)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(NRadius.button),
+                ),
+                textStyle: NText.button,
+              ),
+            ),
           ),
         ],
       ],
     ),
   );
+}
 
-  Widget _buildReview() => SingleChildScrollView(
-    padding: const EdgeInsets.all(24),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: _text,
-          enabled: !_busy && !_recording && _saved == null,
-          maxLength: 2000,
-          maxLines: 3,
-          style: const TextStyle(color: Colors.white),
-          onChanged: (_) {
-            if (_draft != null || _message != null) {
-              setState(() {
-                _draft = null;
-                _message = null;
-              });
-            }
-          },
-          decoration: const InputDecoration(
-            labelText: 'Reminder command',
-            hintText: 'At 10 AM, remind me to go to the office and take my charger, earphones, and lunch.',
-            labelStyle: TextStyle(color: Colors.white),
-            hintStyle: TextStyle(color: Colors.white70),
-            counterStyle: TextStyle(color: Colors.white70),
-            border: OutlineInputBorder(),
+class _GlassIconBtn extends StatelessWidget {
+  const _GlassIconBtn({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.08),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Icon(icon, color: Colors.white, size: 20),
           ),
         ),
-        if (_message != null)
-          Text(_message!, style: const TextStyle(color: Colors.white)),
-        if (_busy) const LinearProgressIndicator(),
-        if (_saved case final reminders?) ...[
-          const Text(
-            'Reminder saved',
-            style: TextStyle(color: Colors.white, fontSize: 22),
-          ),
-          for (final reminder in reminders)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              textColor: Colors.white,
-              leading: const Icon(
-                Icons.check_circle_outline,
-                color: Colors.white,
-              ),
-              title: Text(reminder.title),
-              subtitle: Text(
-                DateFormat.yMMMd().add_jm().format(reminder.nudgeAt),
-              ),
-            ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Done'),
-          ),
-        ] else if (_draft case {'reminders': final List reminders}) ...[
-          for (final reminder in reminders)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              textColor: Colors.white,
-              title: Text(reminder['title'] as String),
-              subtitle: Text(
-                'Alert at ${DateFormat.yMMMd().add_jm().format(DateTime.parse(reminder['nudgeAt'] as String).toLocal())}'
-                '${reminder['spokenText'] == null ? '' : '\n\n“${reminder['spokenText']}”'}',
-              ),
-            ),
-          FilledButton(
-            onPressed: _busy ? null : _save,
-            child: Text(reminders.length == 1 ? 'Set alarm' : 'Set alarms'),
-          ),
-        ] else
-          FilledButton(
-            onPressed: _busy || _recording ? null : _parseText,
-            child: const Text('Review reminder'),
-          ),
-        if (_supportsRecording && _saved == null)
-          FilledButton.tonalIcon(
-            onPressed: _busy ? null : _toggleRecording,
-            icon: Icon(_recording ? Icons.stop : Icons.mic),
-            label: Text(_recording ? 'Stop and transcribe' : 'Record command'),
-          ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }

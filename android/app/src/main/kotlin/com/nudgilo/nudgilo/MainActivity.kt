@@ -2,6 +2,7 @@ package com.nudgilo.nudgilo
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -15,6 +16,8 @@ class MainActivity : FlutterActivity() {
     private lateinit var alarms: ReminderAlarms
     private var alarmChannel: MethodChannel? = null
     private var notificationPermissionRequested = false
+    private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingPermissionKey: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -38,6 +41,37 @@ class MainActivity : FlutterActivity() {
             } catch (error: RuntimeException) {
                 result.error("sound_settings_unavailable", "Could not open sound settings.", null)
             }
+            return
+        }
+        if (call.method == "getPermissions") {
+            result.success(currentPermissionsMap())
+            return
+        }
+        if (call.method == "openAppSettings") {
+            try {
+                val permission = call.argument<String>("permission")
+                val intent = when {
+                    permission == "notifications" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    permission == "exactAlarms" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))
+                    else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                }
+                startActivity(intent)
+                result.success(null)
+            } catch (error: RuntimeException) {
+                result.error("permission_settings_unavailable", "Could not open permission settings.", null)
+            }
+            return
+        }
+        if (call.method == "requestPermission") {
+            val permission = call.argument<String>("permission")
+            if (permission == null) {
+                result.error("invalid_permission", "Permission key is required.", null)
+                return
+            }
+            handleRequestSinglePermission(permission, result)
             return
         }
         if (call.method != "schedule" && call.method != "cancel") {
@@ -97,6 +131,100 @@ class MainActivity : FlutterActivity() {
         requestNotificationPermission()
     }
 
+    private fun currentPermissionsMap(): Map<String, Boolean> {
+        val micGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        val locationGranted =
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED ||
+                checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        return mapOf(
+            "notifications" to alarms.notificationsEnabled(),
+            "exactAlarms" to alarms.canScheduleExactly(),
+            "microphone" to micGranted,
+            "location" to locationGranted,
+        )
+    }
+
+    private fun openAppDetailsSettings() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:$packageName"),
+        )
+        runCatching { startActivity(intent) }
+    }
+
+    private fun handleRequestSinglePermission(
+        key: String,
+        result: MethodChannel.Result,
+    ) {
+        val current = currentPermissionsMap()[key] ?: false
+        if (current) {
+            result.success(true)
+            return
+        }
+        if (pendingPermissionResult != null) {
+            result.success(false)
+            return
+        }
+        when (key) {
+            "notifications" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pendingPermissionResult = result
+                    pendingPermissionKey = key
+                    requestPermissions(
+                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                        SINGLE_PERMISSION_REQUEST,
+                    )
+                } else {
+                    openAppDetailsSettings()
+                    result.success(alarms.notificationsEnabled())
+                }
+            }
+            "exactAlarms" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val settings = Intent(
+                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:$packageName"),
+                    )
+                    try {
+                        pendingPermissionResult = result
+                        pendingPermissionKey = key
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(settings, SINGLE_EXACT_ALARM_REQUEST)
+                    } catch (error: RuntimeException) {
+                        pendingPermissionResult = null
+                        pendingPermissionKey = null
+                        result.success(alarms.canScheduleExactly())
+                    }
+                } else {
+                    result.success(true)
+                }
+            }
+            "microphone" -> {
+                pendingPermissionResult = result
+                pendingPermissionKey = key
+                requestPermissions(
+                    arrayOf(Manifest.permission.RECORD_AUDIO),
+                    SINGLE_PERMISSION_REQUEST,
+                )
+            }
+            "location" -> {
+                pendingPermissionResult = result
+                pendingPermissionKey = key
+                requestPermissions(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                    ),
+                    SINGLE_PERMISSION_REQUEST,
+                )
+            }
+            else -> result.success(false)
+        }
+    }
+
     @Deprecated("Uses the activity result for platform settings")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
@@ -104,6 +232,37 @@ class MainActivity : FlutterActivity() {
         if (requestCode == EXACT_ALARM_REQUEST) {
             alarms.restoreFuture()
             requestNotificationPermission()
+        } else if (requestCode == SINGLE_EXACT_ALARM_REQUEST) {
+            alarms.restoreFuture()
+            val res = pendingPermissionResult
+            pendingPermissionResult = null
+            pendingPermissionKey = null
+            res?.success(alarms.canScheduleExactly())
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == SINGLE_PERMISSION_REQUEST) {
+            val res = pendingPermissionResult
+            val key = pendingPermissionKey
+            pendingPermissionResult = null
+            pendingPermissionKey = null
+            val granted = if (key != null) currentPermissionsMap()[key] ?: false else false
+            if (!granted && permissions.isNotEmpty() && !shouldShowRequestPermissionRationale(permissions[0])) {
+                if (key == "notifications" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    runCatching { startActivity(intent) }
+                } else {
+                    openAppDetailsSettings()
+                }
+            }
+            res?.success(granted)
         }
     }
 
@@ -119,5 +278,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val EXACT_ALARM_REQUEST = 2310
         private const val NOTIFICATION_REQUEST = 2311
+        private const val SINGLE_PERMISSION_REQUEST = 2312
+        private const val SINGLE_EXACT_ALARM_REQUEST = 2313
     }
 }

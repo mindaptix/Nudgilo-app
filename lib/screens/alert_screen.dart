@@ -7,6 +7,7 @@ import '../theme/nudgilo_tokens.dart';
 
 class AlertScreen extends StatelessWidget {
   final Reminder reminder;
+  final int snoozeMinutes;
 
   final Future<void> Function() onPlay;
   final Future<bool> Function() onSnooze;
@@ -15,6 +16,7 @@ class AlertScreen extends StatelessWidget {
   const AlertScreen({
     super.key,
     required this.reminder,
+    this.snoozeMinutes = 5,
     required this.onPlay,
     required this.onSnooze,
     required this.onDone,
@@ -215,12 +217,14 @@ class AlertScreen extends StatelessWidget {
                           child: OutlinedButton.icon(
                             onPressed: () async {
                               final updated = await onSnooze();
-                              if (updated && context.mounted) {
+                              if (updated &&
+                                  context.mounted &&
+                                  ModalRoute.of(context)?.isCurrent == true) {
                                 Navigator.of(context).pop();
                               }
                             },
                             icon: const Icon(Icons.snooze_rounded, size: 18),
-                            label: const Text('Snooze 5m'),
+                            label: Text('Snooze ${snoozeMinutes}m'),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: Colors.white,
                               side: BorderSide(
@@ -241,7 +245,9 @@ class AlertScreen extends StatelessWidget {
                           child: OutlinedButton.icon(
                             onPressed: () async {
                               final updated = await onDone();
-                              if (updated && context.mounted) {
+                              if (updated &&
+                                  context.mounted &&
+                                  ModalRoute.of(context)?.isCurrent == true) {
                                 Navigator.of(context).pop();
                               }
                             },

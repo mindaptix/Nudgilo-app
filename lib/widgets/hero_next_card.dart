@@ -8,177 +8,205 @@ import '../theme/nudgilo_tokens.dart';
 class HeroNextCard extends StatelessWidget {
   final Reminder reminder;
   final VoidCallback onPreviewAlert;
+  final VoidCallback? onEdit;
 
   const HeroNextCard({
     super.key,
     required this.reminder,
     required this.onPreviewAlert,
+    this.onEdit,
   });
+
+  String _bgIllustration(ReminderCategory cat) => switch (cat) {
+        ReminderCategory.meeting => 'assets/illustrations/ill_meeting_bg.svg',
+        ReminderCategory.travel => 'assets/illustrations/ill_travel_bus_bg.svg',
+        ReminderCategory.hotel => 'assets/illustrations/ill_hotel_bg.svg',
+        ReminderCategory.personal => 'assets/illustrations/ill_personal_bg.svg',
+        ReminderCategory.wake => 'assets/illustrations/ill_wake_up_bg.svg',
+      };
 
   @override
   Widget build(BuildContext context) {
     final timeFormatter = DateFormat('h:mm a');
     final eventTime = timeFormatter.format(reminder.eventAt);
     final nudgeTime = timeFormatter.format(reminder.nudgeAt);
+    final minsUntil = reminder.nudgeAt.difference(DateTime.now()).inMinutes;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: NColors.heroCard,
-        borderRadius: BorderRadius.circular(NRadius.xl),
+        borderRadius: BorderRadius.circular(28),
         boxShadow: [
           BoxShadow(
-            color: NColors.brandDeep.withValues(alpha: 0.35),
+            color: NColors.brandDeep.withValues(alpha: 0.3),
             offset: const Offset(0, 10),
             blurRadius: 24,
             spreadRadius: -4,
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(NRadius.chip),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'UP NEXT',
-                      style: NText.eyebrow.copyWith(
-                        color: Colors.white,
-                        letterSpacing: 1.0,
-                        fontSize: 10,
-                      ),
-                    ),
-                  ],
-                ),
+          Positioned(
+            right: -6,
+            top: 12,
+            child: SizedBox(
+              width: 112,
+              height: 112,
+              child: SvgPicture.asset(
+                _bgIllustration(reminder.category),
+                fit: BoxFit.contain,
               ),
-            ],
+            ),
           ),
-          const SizedBox(height: 16),
-          Row(
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      reminder.title,
-                      style: NText.h1.copyWith(
-                        color: Colors.white,
-                        fontSize: 22,
-                        height: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.access_time_filled,
-                              color: Colors.white70,
-                              size: 15,
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              eventTime,
-                              style: NText.label.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.notifications_active,
-                                color: Colors.white,
-                                size: 12,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Nudge at $nudgeTime',
-                                style: NText.caption.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
+              Row(
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: NColors.success,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: NColors.success.withValues(alpha: 0.3),
+                          spreadRadius: 3,
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 68,
-                height: 68,
-                child: SvgPicture.asset(
-                  reminder.category.illustration,
-                  fit: BoxFit.contain,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: ElevatedButton.icon(
-                  onPressed: onPreviewAlert,
-                  icon: const Icon(Icons.play_circle_fill, size: 18),
-                  label: const Text('Preview alert'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: NColors.brand,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(NRadius.button),
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    'UP NEXT',
+                    style: NText.eyebrow.copyWith(
+                      color: const Color(0xFFCFC4FF),
+                      letterSpacing: 1.2,
+                      fontSize: 11,
                     ),
-                    textStyle: NText.button.copyWith(fontSize: 14),
+                  ),
+                  if (minsUntil > 0) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'in $minsUntil min',
+                        style: NText.caption.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.only(right: 110),
+                child: Text(
+                  reminder.title,
+                  style: NText.h1.copyWith(
+                    color: Colors.white,
+                    fontSize: 22,
+                    letterSpacing: -0.5,
+                    height: 1.18,
                   ),
                 ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.access_time_rounded,
+                    color: Color(0xFFDCD4FF),
+                    size: 14,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    eventTime,
+                    style: NText.caption.copyWith(
+                      color: const Color(0xFFDCD4FF),
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.notifications_none_rounded,
+                    color: Color(0xFFDCD4FF),
+                    size: 14,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Nudge at $nudgeTime',
+                    style: NText.caption.copyWith(
+                      color: const Color(0xFFDCD4FF),
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: onPreviewAlert,
+                    icon: const Icon(Icons.notifications_none_rounded, size: 16),
+                    label: const Text('Preview alert'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: NColors.brandInk,
+                      elevation: 0,
+                      minimumSize: const Size(0, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      textStyle: NText.caption.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                  if (onEdit != null) ...[
+                    const SizedBox(width: 8),
+                    ElevatedButton.icon(
+                      onPressed: onEdit,
+                      icon: const Icon(Icons.edit_outlined, size: 15),
+                      label: const Text('Edit'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white.withValues(alpha: 0.12),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        textStyle: NText.caption.copyWith(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ],
           ),

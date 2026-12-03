@@ -1,7 +1,9 @@
 import AVFAudio
+import CoreLocation
 import CryptoKit
 import Flutter
 import Foundation
+import UIKit
 import UserNotifications
 
 #if canImport(AlarmKit) && !targetEnvironment(macCatalyst)
@@ -11,10 +13,12 @@ import SwiftUI
 #endif
 
 @MainActor
-final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate {
+final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocationManagerDelegate {
   private let center = UNUserNotificationCenter.current()
   private var operation: Task<Void, Never>?
   private var prunedExpiredSounds = false
+  private var locationManager: CLLocationManager?
+  private var locationContinuation: CheckedContinuation<Bool, Never>?
 
   func register(with messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "nudgilo/alarms", binaryMessenger: messenger)
@@ -24,6 +28,27 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate {
   }
 
   private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "getPermissions" {
+      Task {
+        result(await currentPermissionsMap())
+      }
+      return
+    }
+    if call.method == "openAppSettings" {
+      if let url = URL(string: UIApplication.openSettingsURLString) {
+        UIApplication.shared.open(url)
+      }
+      result(nil)
+      return
+    }
+    if call.method == "requestPermission" {
+      let args = call.arguments as? [String: Any]
+      let key = args?["permission"] as? String ?? ""
+      Task {
+        result(await requestSinglePermission(key))
+      }
+      return
+    }
     guard call.method == "schedule" || call.method == "cancel" else {
       result(FlutterMethodNotImplemented)
       return
@@ -100,6 +125,84 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate {
       for file in files where file.lastPathComponent.hasPrefix("\(identifier)-") {
         try? manager.removeItem(at: file)
       }
+    }
+  }
+
+  private func currentPermissionsMap() async -> [String: Bool] {
+    let notifSettings = await center.notificationSettings()
+    let notifGranted = notifSettings.authorizationStatus == .authorized ||
+      notifSettings.authorizationStatus == .provisional ||
+      notifSettings.authorizationStatus == .ephemeral
+    let alarmGranted = await alarmAuthorized(requestPermissions: false)
+    let micGranted = AVAudioSession.sharedInstance().recordPermission == .granted
+    let locStatus = CLLocationManager().authorizationStatus
+    let locGranted = locStatus == .authorizedWhenInUse || locStatus == .authorizedAlways
+    return [
+      "notifications": notifGranted,
+      "exactAlarms": alarmGranted || notifGranted,
+      "microphone": micGranted,
+      "location": locGranted,
+    ]
+  }
+
+  private func requestSinglePermission(_ key: String) async -> Bool {
+    switch key {
+    case "notifications":
+      let settings = await center.notificationSettings()
+      if settings.authorizationStatus == .notDetermined {
+        _ = try? await center.requestAuthorization(options: [.alert, .sound])
+      } else if settings.authorizationStatus == .denied,
+                let url = URL(string: UIApplication.openSettingsURLString) {
+        UIApplication.shared.open(url)
+      }
+      return await currentPermissionsMap()["notifications"] ?? false
+    case "exactAlarms":
+      let granted = await alarmAuthorized(requestPermissions: true)
+      if granted { return true }
+      return await requestSinglePermission("notifications")
+    case "microphone":
+      let session = AVAudioSession.sharedInstance()
+      if session.recordPermission == .undetermined {
+        return await withCheckedContinuation { continuation in
+          session.requestRecordPermission { allowed in
+            continuation.resume(returning: allowed)
+          }
+        }
+      }
+      if session.recordPermission == .denied,
+         let url = URL(string: UIApplication.openSettingsURLString) {
+        UIApplication.shared.open(url)
+      }
+      return session.recordPermission == .granted
+    case "location":
+      let manager = CLLocationManager()
+      let status = manager.authorizationStatus
+      if status == .notDetermined {
+        return await withCheckedContinuation { continuation in
+          locationContinuation = continuation
+          locationManager = manager
+          manager.delegate = self
+          manager.requestWhenInUseAuthorization()
+        }
+      }
+      if status == .denied || status == .restricted,
+         let url = URL(string: UIApplication.openSettingsURLString) {
+        UIApplication.shared.open(url)
+      }
+      return status == .authorizedWhenInUse || status == .authorizedAlways
+    default:
+      return false
+    }
+  }
+
+  nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    let status = manager.authorizationStatus
+    guard status != .notDetermined else { return }
+    let granted = status == .authorizedWhenInUse || status == .authorizedAlways
+    Task { @MainActor in
+      locationContinuation?.resume(returning: granted)
+      locationContinuation = nil
+      locationManager = nil
     }
   }
 

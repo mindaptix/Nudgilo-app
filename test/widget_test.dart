@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:nudgilo/main.dart';
+import 'package:nudgilo/screens/create_reminder_sheet.dart';
 import 'package:nudgilo/screens/voice_recorder_screen.dart';
 import 'package:nudgilo/services/reminder_api.dart';
 
@@ -20,6 +23,7 @@ void main() {
   const speech = MethodChannel('plugin.csdcorp.com/speech_to_text');
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     messenger.setMockMethodCallHandler(speech, (_) async => false);
   });
 
@@ -32,6 +36,8 @@ void main() {
   });
 
   testWidgets('loads server reminders into the app', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final api = ReminderApi(
       token: 'test-token',
       client: MockClient((request) async {
@@ -55,6 +61,37 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(CheckboxListTile), findsNothing);
+  });
+
+  testWidgets('reminder sheet shows validation above a small keyboard', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 460));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 460),
+            viewInsets: EdgeInsets.only(bottom: 220),
+          ),
+          child: CreateReminderSheet(onCreated: (reminder) async => reminder),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final save = find.text('Save Reminder');
+    await tester.scrollUntilVisible(
+      save,
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await Scrollable.ensureVisible(tester.element(save), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Please enter a reminder title'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('requests microphone access and offers typed input if denied', (
