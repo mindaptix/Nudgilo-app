@@ -6,6 +6,7 @@ import 'package:record/record.dart';
 
 import '../theme/nudgilo_tokens.dart';
 import '../widgets/animated_wave_mascot.dart';
+import '../widgets/nudgilo_common.dart';
 
 class PermissionsScreen extends StatefulWidget {
   const PermissionsScreen({super.key, required this.onContinue});
@@ -342,36 +343,9 @@ class _PermRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              curve: NMotion.curve,
-              width: 50,
-              height: 30,
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: value ? activeColor : const Color(0xFFDCD8E8),
-                borderRadius: BorderRadius.circular(30),
-              ),
-              child: AnimatedAlign(
-                duration: const Duration(milliseconds: 220),
-                curve: NMotion.curve,
-                alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-                child: Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.14),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            NudgiloToggle(
+              value: value,
+              activeColor: activeColor,
             ),
           ],
         ),

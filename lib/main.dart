@@ -21,6 +21,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/permissions_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/voice_recorder_screen.dart';
+import 'services/connected_apps_store.dart';
 import 'services/device_reminder_alarms.dart';
 import 'services/foreground_reminder_alerts.dart';
 import 'services/reminder_api.dart';
@@ -250,11 +251,26 @@ class _MainShellScreenState extends State<MainShellScreen> {
         }
       },
     );
+    ConnectedAppsStore.instance.onImportReminder = _importSyncedReminder;
     _loadReminders();
+  }
+
+  Future<void> _importSyncedReminder(Reminder reminder) async {
+    Reminder saved = reminder;
+    try {
+      saved = await _api.saveManual(reminder);
+    } catch (_) {
+      // Keep the synced item locally if the backend is offline or unconfigured.
+    }
+    if (!mounted) return;
+    setState(() => _reminders.insert(0, saved));
+    _refreshForegroundAlarms();
+    await _syncDeviceAlarms([saved], requestPermissions: true);
   }
 
   @override
   void dispose() {
+    ConnectedAppsStore.instance.onImportReminder = null;
     _lifecycle.dispose();
     _alerts.dispose();
     final tts = _tts;

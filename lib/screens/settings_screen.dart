@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+import '../services/connected_apps_store.dart';
 import '../theme/nudgilo_tokens.dart';
+import '../widgets/nudgilo_common.dart';
 import 'apps_screen.dart';
 import 'onboarding_screen.dart';
 import 'permissions_screen.dart';
@@ -109,29 +111,93 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 18),
 
-            _SetGroup(
-              children: [
-                _SetRow(
-                  leading: const _MiniIcon(
-                    icon: Icons.apps_rounded,
-                    color: NColors.brand,
-                    bg: NColors.brandSoft,
-                  ),
-                  title: 'Connected apps',
-                  subtitle: 'View integration availability',
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const ConnectedAppsScreen(),
+            ListenableBuilder(
+              listenable: ConnectedAppsStore.instance,
+              builder: (context, _) {
+                final connected = ConnectedAppsStore.instance.connectedApps;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Connected apps', style: NText.h3),
+                        GestureDetector(
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const ConnectedAppsScreen(),
+                            ),
+                          ),
+                          child: Text(
+                            'Manage',
+                            style: NText.caption.copyWith(
+                              fontSize: 12,
+                              color: NColors.brand,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ),
-              ],
+                    const SizedBox(height: 10),
+                    NudgiloGroupCard(
+                      children: [
+                        for (final app in connected) ...[
+                          NudgiloGroupRow(
+                            leading: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: app.color,
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: Icon(
+                                app.icon,
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                            ),
+                            title: app.name,
+                            subtitle: app.lastSyncedLabel,
+                            trailing: const Icon(
+                              Icons.chevron_right_rounded,
+                              color: NColors.muted,
+                              size: 20,
+                            ),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => AppDetailScreen(app: app),
+                              ),
+                            ),
+                          ),
+                          const Divider(height: 1, color: NColors.line),
+                        ],
+                        NudgiloGroupRow(
+                          leading: const NudgiloMiniIcon(
+                            icon: Icons.add_rounded,
+                            color: NColors.brand,
+                            bg: NColors.brandSoft,
+                          ),
+                          title: 'Connect more apps',
+                          titleColor: NColors.brand,
+                          subtitle: 'Outlook, Teams, Zoom, WhatsApp…',
+                          trailing: const SizedBox.shrink(),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const ConnectedAppsScreen(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 16),
             const Text('Voice', style: NText.h3),
             const SizedBox(height: 10),
-            _SetGroup(
+            NudgiloGroupCard(
               children: [
                 _SetValueRow(
                   icon: Icons.language_rounded,
@@ -168,11 +234,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 10),
             const Text('Defaults', style: NText.h3),
             const SizedBox(height: 10),
-            _SetGroup(
+            NudgiloGroupCard(
               children: [
                 if (isAndroid) ...[
-                  _SetRow(
-                    leading: _MiniIcon(
+                  NudgiloGroupRow(
+                    leading: NudgiloMiniIcon(
                       icon: Icons.music_note_rounded,
                       color: NColors.brand,
                       bg: NColors.brandSoft,
@@ -249,10 +315,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
             const SizedBox(height: 10),
-            _SetGroup(
+            NudgiloGroupCard(
               children: [
-                _SetRow(
-                  leading: const _MiniIcon(
+                NudgiloGroupRow(
+                  leading: const NudgiloMiniIcon(
                     icon: Icons.directions_walk_rounded,
                     color: NColors.labs,
                     bg: NColors.labsBg,
@@ -262,8 +328,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       'Automatic location and motion alerts are unavailable.',
                 ),
                 const Divider(height: 1, color: NColors.line),
-                _SetRow(
-                  leading: const _MiniIcon(
+                NudgiloGroupRow(
+                  leading: const NudgiloMiniIcon(
                     icon: Icons.location_on_rounded,
                     color: NColors.labs,
                     bg: NColors.labsBg,
@@ -275,10 +341,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
 
             const SizedBox(height: 6),
-            _SetGroup(
+            NudgiloGroupCard(
               children: [
-                _SetRow(
-                  leading: const _MiniIcon(
+                NudgiloGroupRow(
+                  leading: const NudgiloMiniIcon(
                     icon: Icons.slideshow_rounded,
                     color: NColors.brand,
                     bg: NColors.brandSoft,
@@ -313,106 +379,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-class _SetGroup extends StatelessWidget {
-  const _SetGroup({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      decoration: BoxDecoration(
-        color: NColors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: NColors.line),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(children: children),
-    );
-  }
-}
-
-class _MiniIcon extends StatelessWidget {
-  const _MiniIcon({required this.icon, required this.color, required this.bg});
-
-  final IconData icon;
-  final Color color;
-  final Color bg;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 34,
-      height: 34,
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(11),
-      ),
-      child: Icon(icon, color: color, size: 18),
-    );
-  }
-}
-
-class _SetRow extends StatelessWidget {
-  const _SetRow({
-    required this.leading,
-    required this.title,
-    this.subtitle,
-    this.trailing = const SizedBox.shrink(),
-    this.onTap,
-  });
-
-  final Widget leading;
-  final String title;
-  final String? subtitle;
-  final Widget trailing;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            leading,
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: NText.label.copyWith(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: NColors.ink,
-                    ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      style: NText.caption.copyWith(
-                        fontSize: 11.5,
-                        color: NColors.muted,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            trailing,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _SetValueRow extends StatelessWidget {
   const _SetValueRow({
     required this.icon,
@@ -434,8 +400,8 @@ class _SetValueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _SetRow(
-      leading: _MiniIcon(icon: icon, color: color, bg: bg),
+    return NudgiloGroupRow(
+      leading: NudgiloMiniIcon(icon: icon, color: color, bg: bg),
       title: title,
       subtitle: subtitle,
       trailing: Text(
