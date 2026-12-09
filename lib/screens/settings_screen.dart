@@ -8,8 +8,6 @@ import '../services/connected_apps_store.dart';
 import '../theme/nudgilo_tokens.dart';
 import '../widgets/nudgilo_common.dart';
 import 'apps_screen.dart';
-import 'onboarding_screen.dart';
-import 'permissions_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -180,7 +178,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           title: 'Connect more apps',
                           titleColor: NColors.brand,
-                          subtitle: 'Outlook, Teams, Zoom, WhatsApp…',
+                          subtitle: 'Google Calendar, Gmail & Outlook',
                           trailing: const SizedBox.shrink(),
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
@@ -290,85 +288,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
 
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Labs', style: NText.h3),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: NColors.labsBg,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'Experimental',
-                    style: NText.caption.copyWith(
-                      color: NColors.labs,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            NudgiloGroupCard(
-              children: [
-                NudgiloGroupRow(
-                  leading: const NudgiloMiniIcon(
-                    icon: Icons.directions_walk_rounded,
-                    color: NColors.labs,
-                    bg: NColors.labsBg,
-                  ),
-                  title: 'Leave-behind detection',
-                  subtitle:
-                      'Automatic location and motion alerts are unavailable.',
-                ),
-                const Divider(height: 1, color: NColors.line),
-                NudgiloGroupRow(
-                  leading: const NudgiloMiniIcon(
-                    icon: Icons.location_on_rounded,
-                    color: NColors.labs,
-                    bg: NColors.labsBg,
-                  ),
-                  title: 'Arrival time updates',
-                  subtitle: 'Live transit updates are unavailable.',
-                ),
-              ],
-            ),
 
             const SizedBox(height: 6),
-            NudgiloGroupCard(
-              children: [
-                NudgiloGroupRow(
-                  leading: const NudgiloMiniIcon(
-                    icon: Icons.slideshow_rounded,
-                    color: NColors.brand,
-                    bg: NColors.brandSoft,
-                  ),
-                  title: 'View Onboarding & Permissions',
-                  trailing: const Icon(
-                    Icons.chevron_right_rounded,
-                    color: NColors.muted,
-                    size: 20,
-                  ),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (obCtx) => OnboardingScreen(
-                        onComplete: () => Navigator.of(obCtx).pushReplacement(
-                          MaterialPageRoute<void>(
-                            builder: (pCtx) => PermissionsScreen(
-                              onContinue: () => Navigator.of(pCtx).pop(),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+            NudgiloGroupCard(children: [
+
               ],
             ),
             const SizedBox(height: 32),

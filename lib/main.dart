@@ -13,9 +13,7 @@ import 'models/reminder.dart';
 import 'screens/alert_screen.dart';
 import 'screens/apps_screen.dart';
 import 'screens/arrival_screen.dart';
-import 'screens/checklist_detail_screen.dart';
 import 'screens/create_reminder_sheet.dart';
-import 'screens/leaving_screen.dart';
 import 'screens/lists_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/permissions_screen.dart';
@@ -24,6 +22,7 @@ import 'screens/voice_recorder_screen.dart';
 import 'services/connected_apps_store.dart';
 import 'services/device_reminder_alarms.dart';
 import 'services/foreground_reminder_alerts.dart';
+import 'services/local_storage.dart';
 import 'services/reminder_api.dart';
 import 'theme/nudgilo_tokens.dart';
 import 'widgets/hero_next_card.dart';
@@ -31,8 +30,20 @@ import 'widgets/just_say_it_carousel.dart';
 import 'widgets/reminder_card.dart';
 import 'widgets/sync_strip.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    final installationId = await LocalStorage.installationId;
+    if (kDebugMode) debugPrint('Installation ID: $installationId');
+  } catch (error, stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        context: ErrorDescription('while initializing the installation ID'),
+      ),
+    );
+  }
   runApp(const NudgiloApp());
 }
 
@@ -76,7 +87,9 @@ enum _StartupStage { splash, onboard, perms, home }
 
 class _BrandedStartupState extends State<_BrandedStartup>
     with SingleTickerProviderStateMixin {
+  static const _onboardingCompleteKey = 'onboarding_completed';
   late final Timer _startupTimer;
+  bool _advancing = false;
   late final AnimationController _dotsController;
   _StartupStage _stage = _StartupStage.splash;
 
@@ -93,9 +106,34 @@ class _BrandedStartupState extends State<_BrandedStartup>
     );
   }
 
-  void _advanceFromSplash() {
-    if (!mounted || _stage != _StartupStage.splash) return;
-    setState(() => _stage = _StartupStage.onboard);
+  Future<void> _advanceFromSplash() async {
+    if (!mounted || _stage != _StartupStage.splash || _advancing) return;
+    _advancing = true;
+    var completed = false;
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      completed = preferences.getBool(_onboardingCompleteKey) ?? false;
+    } catch (error) {
+      debugPrint('Could not read onboarding completion: $error');
+    }
+    if (mounted) {
+      setState(
+        () => _stage = completed ? _StartupStage.home : _StartupStage.onboard,
+      );
+    }
+  }
+
+  Future<void> _completeOnboarding() async {
+    if (_stage != _StartupStage.perms) return;
+    setState(() => _stage = _StartupStage.home);
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (!await preferences.setBool(_onboardingCompleteKey, true)) {
+        debugPrint('Could not save onboarding completion.');
+      }
+    } catch (error) {
+      debugPrint('Could not save onboarding completion: $error');
+    }
   }
 
   @override
@@ -116,9 +154,7 @@ class _BrandedStartupState extends State<_BrandedStartup>
       );
     }
     if (_stage == _StartupStage.perms) {
-      return PermissionsScreen(
-        onContinue: () => setState(() => _stage = _StartupStage.home),
-      );
+      return PermissionsScreen(onContinue: _completeOnboarding);
     }
 
     return GestureDetector(
@@ -240,7 +276,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
   @override
   void initState() {
     super.initState();
-    _api = widget.api ?? ReminderApi();
+    _api = widget.api ?? LocalReminderApi();
     _alerts = ForegroundReminderAlerts(_announceReminder);
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) {
@@ -252,6 +288,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
       },
     );
     ConnectedAppsStore.instance.onImportReminder = _importSyncedReminder;
+    unawaited(ConnectedAppsStore.instance.loadPersisted());
     _loadReminders();
   }
 
@@ -461,11 +498,22 @@ class _MainShellScreenState extends State<MainShellScreen> {
     await _syncDeviceAlarms([saved], requestPermissions: true);
   }
 
-  void _toggleChecklistItem(Reminder reminder, int index) {
-    setState(() {
-      final item = reminder.items[index];
-      item.checked = !item.checked;
-    });
+  Future<void> _toggleChecklistItem(Reminder reminder, int index) async {
+    final item = reminder.items[index];
+    final checked = !item.checked;
+    final api = _api;
+    try {
+      if (api is LocalReminderApi) {
+        await api.setChecklistItem(reminder.id, index, checked);
+      }
+      if (mounted) setState(() => item.checked = checked);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save the checklist change.')),
+        );
+      }
+    }
   }
 
   Future<void> _openAlertPreview(Reminder reminder) async {
@@ -486,12 +534,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
               ReminderStatus.snoozed,
               snoozeMinutes: snooze,
             ),
-            onOpenChecklist: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    const ChecklistDetailScreen(initialType: 'travel'),
-              ),
-            ),
+            onOpenChecklist: () => setState(() => _currentTabIndex = 2),
           ),
           fullscreenDialog: true,
         ),
@@ -800,151 +843,42 @@ class _MainShellScreenState extends State<MainShellScreen> {
             // Just Say It Carousel -> Voice Recorder
             JustSayItCarousel(onTapSample: _openVoiceRecorder),
 
-            const SizedBox(height: 22),
+            if (_reminders.isNotEmpty || _loadFailed) ...[
+              const SizedBox(height: 22),
 
-            // Today Timeline Section
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Today', style: NText.h3),
-                TextButton(
-                  onPressed: () => setState(() => _currentTabIndex = 1),
-                  child: const Text('See all'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-
-            if (_loadFailed)
-              TextButton(
-                onPressed: _loadReminders,
-                child: const Text('Could not load reminders. Retry'),
-              ),
-            ..._reminders.map(
-              (rem) => ReminderCard(
-                reminder: rem,
-                onToggleDone: () => _toggleDone(rem),
-                onToggleItem: (idx) => _toggleChecklistItem(rem, idx),
-                onTap: () => _openAlertPreview(rem),
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            // Before you leave (2 gradient tiles)
-            const Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(child: Text('Before you leave', style: NText.h3)),
-                SizedBox(width: 8),
-                Text('Checklists', style: NText.caption),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _HomeLeaveTile(
-                    title: 'Travel essentials',
-                    subtitle: 'Bus · arrives 5:00 AM',
-                    icon: Icons.directions_bus_rounded,
-                    illustration:
-                        'assets/illustrations/ill_suitcase_yellow.svg',
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFF2603D), Color(0xFFD94322)],
-                    ),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            const ChecklistDetailScreen(initialType: 'travel'),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _HomeLeaveTile(
-                    title: 'Hotel checkout',
-                    subtitle: 'Tomorrow · 11:00 AM',
-                    icon: Icons.hotel_rounded,
-                    illustration: 'assets/illustrations/ill_hotel.svg',
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF0E9F9A), Color(0xFF087571)],
-                    ),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            const ChecklistDetailScreen(initialType: 'hotel'),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            // Leave-behind detection Labs card
-            Material(
-              color: NColors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(NRadius.lg),
-                side: const BorderSide(color: NColors.line),
-              ),
-              child: ListTile(
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const LeavingAlertScreen(),
-                  ),
-                ),
-                leading: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: NColors.labsBg,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Icon(Icons.science_rounded, color: NColors.labs),
-                ),
-                title: Row(
+              // Today Timeline Section
+              if (_reminders.isNotEmpty) ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Flexible(
-                      child: Text(
-                        'Leave-behind detection',
-                        style: NText.label,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: NColors.labsBg,
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      child: Text(
-                        'LABS',
-                        style: NText.eyebrow.copyWith(
-                          color: NColors.labs,
-                          fontSize: 8.5,
-                        ),
-                      ),
+                    const Text('Today', style: NText.h3),
+                    TextButton(
+                      onPressed: () => setState(() => _currentTabIndex = 1),
+                      child: const Text('See all'),
                     ),
                   ],
                 ),
-                subtitle: const Text(
-                  'Get nudged when you get up from a seat.',
-                  style: NText.caption,
+                const SizedBox(height: 6),
+              ],
+
+              if (_loadFailed)
+                TextButton(
+                  onPressed: _loadReminders,
+                  child: const Text('Could not load reminders. Retry'),
                 ),
-                trailing: const Icon(
-                  Icons.chevron_right_rounded,
-                  color: NColors.muted,
+              ..._reminders.map(
+                (rem) => ReminderCard(
+                  reminder: rem,
+                  onToggleDone: () => _toggleDone(rem),
+                  onToggleItem: (idx) => _toggleChecklistItem(rem, idx),
+                  onTap: () => _openAlertPreview(rem),
                 ),
               ),
-            ),
+            ],
 
+            const SizedBox(height: 12),
+
+            // Leave-behind detection Labs card
             const SizedBox(height: 40),
           ],
         ),
@@ -1085,74 +1019,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
                         );
                       },
                     ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HomeLeaveTile extends StatelessWidget {
-  const _HomeLeaveTile({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.illustration,
-    required this.gradient,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final String illustration;
-  final Gradient gradient;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          gradient: gradient,
-          borderRadius: BorderRadius.circular(NRadius.lg),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: Icon(icon, color: Colors.white, size: 16),
-                ),
-                SvgPicture.asset(illustration, width: 34, height: 34),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              style: NText.label.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: NText.caption.copyWith(
-                color: Colors.white.withValues(alpha: 0.85),
-                fontSize: 10.5,
-              ),
             ),
           ],
         ),

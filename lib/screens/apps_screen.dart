@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/connected_apps_store.dart';
+import '../services/google_sync_service.dart';
 import '../theme/nudgilo_tokens.dart';
 import '../widgets/nudgilo_common.dart';
 
@@ -80,7 +81,7 @@ class _ConnectedAppsScreenState extends State<ConnectedAppsScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Meetings flow in from your calendar. Nudges reach you on Slack or WhatsApp.',
+                      'Meetings flow in from your calendar. Travel & hotel bookings sync from your inbox.',
                       style: NText.caption.copyWith(
                         color: Colors.white.withValues(alpha: 0.85),
                       ),
@@ -203,6 +204,7 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
   final _store = ConnectedAppsStore.instance;
   final Set<int> _addedIndexes = {};
   bool _connecting = false;
+  bool _syncing = false;
 
   Future<void> _connectApp() async {
     if (_connecting) return;
@@ -214,14 +216,59 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
       backgroundColor: Colors.transparent,
       builder: (_) => _OAuthConnectingSheet(app: widget.app),
     );
-    await Future<void>.delayed(const Duration(milliseconds: 1200));
-    if (!mounted) return;
-    Navigator.of(context, rootNavigator: false).pop();
-    _store.setConnected(widget.app, true);
-    setState(() => _connecting = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${widget.app.name} connected 🎉')),
-    );
+    try {
+      await _store.connectApp(widget.app);
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: false).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${widget.app.name} connected 🎉')),
+      );
+    } on GoogleSyncException catch (error) {
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: false).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: false).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not connect ${widget.app.name}.')),
+      );
+    } finally {
+      if (mounted) setState(() => _connecting = false);
+    }
+  }
+
+  Future<void> _syncNow() async {
+    if (_syncing) return;
+    setState(() => _syncing = true);
+    try {
+      final count = await _store.syncApp(widget.app);
+      if (!mounted) return;
+      _addedIndexes.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            count == 0
+                ? 'Synced just now · No new upcoming items'
+                : 'Synced just now · $count ${count == 1 ? 'item' : 'items'} found',
+          ),
+        ),
+      );
+    } on GoogleSyncException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sync failed. Try again.')),
+      );
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
   }
 
   Future<void> _importItem(int index, AppPreviewItem item) async {
@@ -335,14 +382,15 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
                     title: Text(app.accountLabel, style: NText.label),
                     subtitle: Text(app.lastSyncedLabel, style: NText.caption),
                     trailing: TextButton.icon(
-                      onPressed: () {
-                        _store.markSynced(app);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Synced just now')),
-                        );
-                      },
-                      icon: const Icon(Icons.sync_rounded, size: 16),
-                      label: const Text('Sync'),
+                      onPressed: _syncing ? null : _syncNow,
+                      icon: _syncing
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.sync_rounded, size: 16),
+                      label: Text(_syncing ? 'Syncing' : 'Sync'),
                     ),
                   ),
                 ),
@@ -414,8 +462,9 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
                 ],
                 const SizedBox(height: 20),
                 TextButton(
-                  onPressed: () {
-                    _store.setConnected(app, false);
+                  onPressed: () async {
+                    await _store.disconnectApp(app);
+                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(content: Text('${app.name} disconnected')),
                     );

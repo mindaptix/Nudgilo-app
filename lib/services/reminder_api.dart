@@ -4,6 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
+
+import 'local_storage.dart';
 
 import '../models/reminder.dart';
 import '../theme/nudgilo_tokens.dart';
@@ -145,9 +149,138 @@ class ReminderApi {
         ? null
         : DateTime.parse(data['snoozedUntil'] as String).toLocal(),
     note: data['note'] as String?,
+    externalId: data['externalId'] as String?,
+    joinUrl: data['joinUrl'] as String?,
+    leaveTrigger: data['leaveTrigger'] == true,
+    syncTo: (data['syncTo'] as List?)?.cast<String>() ?? const [],
     items: (data['items'] as List)
         .cast<Map<String, dynamic>>()
         .map(ChecklistItem.fromJson)
         .toList(),
   );
+}
+
+/// Keeps reminders private to this installation. Voice processing still uses
+/// the server, while reminder creation and updates stay on the phone.
+class LocalReminderApi extends ReminderApi {
+  LocalReminderApi({super.client});
+
+  Future<void> _pendingWrite = Future<void>.value();
+
+  Future<String> get _storageKey async =>
+      'reminders:${await LocalStorage.installationId}';
+
+  Future<List<Reminder>> _read() async {
+    final preferences = await SharedPreferences.getInstance();
+    final value = preferences.getString(await _storageKey);
+    if (value == null) return [];
+    return (jsonDecode(value) as List)
+        .cast<Map<String, dynamic>>()
+        .map(_reminder)
+        .toList();
+  }
+
+  Future<T> _write<T>(T Function(List<Reminder>) update) {
+    final operation = _pendingWrite.then((_) async {
+      final reminders = await _read();
+      final result = update(reminders);
+      final preferences = await SharedPreferences.getInstance();
+      if (!await preferences.setString(
+        await _storageKey,
+        jsonEncode(reminders.map(_encode).toList()),
+      )) {
+        await preferences.reload();
+        throw const ReminderApiException(
+          'Could not save reminders on this phone.',
+        );
+      }
+      return result;
+    });
+    _pendingWrite = operation.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return operation;
+  }
+
+  @override
+  Future<List<Reminder>> list() async {
+    await _pendingWrite;
+    return _read();
+  }
+
+  @override
+  Future<Reminder> saveManual(Reminder reminder) => _write((reminders) {
+    final saved = _reminder({..._encode(reminder), 'id': const Uuid().v4()});
+    reminders.insert(0, saved);
+    return saved;
+  });
+
+  @override
+  Future<List<Reminder>> saveDraft(Map<String, dynamic> draft) =>
+      _write((reminders) {
+        final saved = (draft['reminders'] as List)
+            .cast<Map<String, dynamic>>()
+            .map(
+              (entry) => _reminder({
+                ...entry,
+                'id': const Uuid().v4(),
+                'source': ReminderSource.voice.name,
+                'alertStyle': AlertStyle.voiceAlarm.name,
+                'status': ReminderStatus.upcoming.name,
+                'items': (entry['items'] as List)
+                    .map((label) => {'label': label})
+                    .toList(),
+              }),
+            )
+            .toList();
+        reminders.insertAll(0, saved);
+        return saved;
+      });
+
+  @override
+  Future<Reminder> changeStatus(
+    Reminder reminder,
+    ReminderStatus status, {
+    int? snoozeMinutes,
+  }) => _write((reminders) {
+    final saved = reminders.firstWhere((entry) => entry.id == reminder.id);
+    if (status == ReminderStatus.snoozed) {
+      if (snoozeMinutes == null || snoozeMinutes < 1 || snoozeMinutes > 1440) {
+        throw const ReminderApiException(
+          'Choose a snooze between 1 and 1440 minutes.',
+        );
+      }
+      saved.snoozedUntil = DateTime.now().add(Duration(minutes: snoozeMinutes));
+    } else if (status == ReminderStatus.upcoming) {
+      saved.snoozedUntil = null;
+    }
+    saved.status = status;
+    return saved;
+  });
+
+  Future<void> setChecklistItem(String id, int index, bool checked) =>
+      _write((reminders) {
+        reminders.firstWhere((entry) => entry.id == id).items[index].checked =
+            checked;
+      });
+
+  Map<String, dynamic> _encode(Reminder reminder) => {
+    'id': reminder.id,
+    'title': reminder.title,
+    'category': reminder.category.name,
+    'eventAt': reminder.eventAt.toUtc().toIso8601String(),
+    'leadMinutes': reminder.leadMinutes,
+    'alertStyle': reminder.alertStyle.name,
+    'source': reminder.source.name,
+    'status': reminder.status.name,
+    'spokenText': reminder.spokenText,
+    'snoozedUntil': reminder.snoozedUntil?.toUtc().toIso8601String(),
+    'note': reminder.note,
+    'items': reminder.items.map((item) => item.toJson()).toList(),
+    'externalId': reminder.externalId,
+    'joinUrl': reminder.joinUrl,
+    'leaveTrigger': reminder.leaveTrigger,
+    'syncTo': reminder.syncTo,
+  };
 }

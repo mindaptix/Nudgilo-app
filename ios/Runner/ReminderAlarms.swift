@@ -153,7 +153,7 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
         _ = try? await center.requestAuthorization(options: [.alert, .sound])
       } else if settings.authorizationStatus == .denied,
                 let url = URL(string: UIApplication.openSettingsURLString) {
-        UIApplication.shared.open(url)
+        _ = await UIApplication.shared.open(url)
       }
       return await currentPermissionsMap()["notifications"] ?? false
     case "exactAlarms":
@@ -171,7 +171,7 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
       }
       if session.recordPermission == .denied,
          let url = URL(string: UIApplication.openSettingsURLString) {
-        UIApplication.shared.open(url)
+        _ = await UIApplication.shared.open(url)
       }
       return session.recordPermission == .granted
     case "location":
@@ -187,7 +187,7 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
       }
       if status == .denied || status == .restricted,
          let url = URL(string: UIApplication.openSettingsURLString) {
-        UIApplication.shared.open(url)
+        _ = await UIApplication.shared.open(url)
       }
       return status == .authorizedWhenInUse || status == .authorizedAlways
     default:
