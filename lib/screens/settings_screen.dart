@@ -4,19 +4,25 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+import '../services/account_session_store.dart';
 import '../services/connected_apps_store.dart';
 import '../theme/nudgilo_tokens.dart';
 import '../widgets/nudgilo_common.dart';
+import 'account_screen.dart';
 import 'apps_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.session, this.onSessionChanged});
+
+  final AccountSession? session;
+  final ValueChanged<AccountSession?>? onSessionChanged;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  late AccountSession? _accountSession = widget.session;
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
   final _preview = FlutterTts();
   String _speakLang = 'Auto';
@@ -108,6 +114,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
             const SizedBox(height: 18),
+
+            ListTile(
+              leading: const Icon(Icons.person_outline_rounded),
+              title: Text(
+                _accountSession?.email ?? 'Sign in or create an account',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (accountContext) => AccountScreen(
+                    session: _accountSession,
+                    onSessionChanged: (session) {
+                      if (mounted) setState(() => _accountSession = session);
+                      final onSessionChanged = widget.onSessionChanged;
+                      if (onSessionChanged != null) {
+                        if (session == null) Navigator.of(accountContext).pop();
+                        onSessionChanged(session);
+                      }
+                    },
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
 
             ListenableBuilder(
               listenable: ConnectedAppsStore.instance,
@@ -290,10 +320,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 10),
 
             const SizedBox(height: 6),
-            NudgiloGroupCard(children: [
-
-              ],
-            ),
+            NudgiloGroupCard(children: []),
             const SizedBox(height: 32),
           ],
         ),

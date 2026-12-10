@@ -10,6 +10,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import 'models/reminder.dart';
+import 'screens/account_screen.dart';
 import 'screens/alert_screen.dart';
 import 'screens/apps_screen.dart';
 import 'screens/arrival_screen.dart';
@@ -19,6 +20,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/permissions_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/voice_recorder_screen.dart';
+import 'services/account_session_store.dart';
 import 'services/connected_apps_store.dart';
 import 'services/device_reminder_alarms.dart';
 import 'services/foreground_reminder_alerts.dart';
@@ -69,21 +71,21 @@ class NudgiloApp extends StatelessWidget {
           Theme.of(context).textTheme,
         ),
       ),
-      home: _BrandedStartup(child: MainShellScreen(api: api)),
+      home: _BrandedStartup(api: api),
     );
   }
 }
 
 class _BrandedStartup extends StatefulWidget {
-  const _BrandedStartup({required this.child});
+  const _BrandedStartup({this.api});
 
-  final Widget child;
+  final ReminderApi? api;
 
   @override
   State<_BrandedStartup> createState() => _BrandedStartupState();
 }
 
-enum _StartupStage { splash, onboard, perms, home }
+enum _StartupStage { splash, onboard, perms, app }
 
 class _BrandedStartupState extends State<_BrandedStartup>
     with SingleTickerProviderStateMixin {
@@ -92,6 +94,7 @@ class _BrandedStartupState extends State<_BrandedStartup>
   bool _advancing = false;
   late final AnimationController _dotsController;
   _StartupStage _stage = _StartupStage.splash;
+  AccountSession? _session;
 
   @override
   void initState() {
@@ -116,16 +119,26 @@ class _BrandedStartupState extends State<_BrandedStartup>
     } catch (error) {
       debugPrint('Could not read onboarding completion: $error');
     }
+    AccountSession? session;
+    if (completed) {
+      try {
+        session = await AccountSessionStore.read();
+      } catch (_) {
+        debugPrint('Could not restore the account session.');
+      }
+    }
     if (mounted) {
-      setState(
-        () => _stage = completed ? _StartupStage.home : _StartupStage.onboard,
-      );
+      _dotsController.stop();
+      setState(() {
+        _session = session;
+        _stage = completed ? _StartupStage.app : _StartupStage.onboard;
+      });
     }
   }
 
   Future<void> _completeOnboarding() async {
     if (_stage != _StartupStage.perms) return;
-    setState(() => _stage = _StartupStage.home);
+    setState(() => _stage = _StartupStage.app);
     try {
       final preferences = await SharedPreferences.getInstance();
       if (!await preferences.setBool(_onboardingCompleteKey, true)) {
@@ -134,6 +147,10 @@ class _BrandedStartupState extends State<_BrandedStartup>
     } catch (error) {
       debugPrint('Could not save onboarding completion: $error');
     }
+  }
+
+  void _setSession(AccountSession? session) {
+    setState(() => _session = session);
   }
 
   @override
@@ -145,8 +162,16 @@ class _BrandedStartupState extends State<_BrandedStartup>
 
   @override
   Widget build(BuildContext context) {
-    if (_stage == _StartupStage.home) {
-      return widget.child;
+    if (_stage == _StartupStage.app) {
+      final session = _session;
+      if (session == null) {
+        return AccountScreen(onSessionChanged: _setSession);
+      }
+      return MainShellScreen(
+        api: widget.api,
+        session: session,
+        onSessionChanged: _setSession,
+      );
     }
     if (_stage == _StartupStage.onboard) {
       return OnboardingScreen(
@@ -239,9 +264,16 @@ class _BrandedStartupState extends State<_BrandedStartup>
 }
 
 class MainShellScreen extends StatefulWidget {
-  const MainShellScreen({super.key, this.api});
+  const MainShellScreen({
+    super.key,
+    this.api,
+    this.session,
+    this.onSessionChanged,
+  });
 
   final ReminderApi? api;
+  final AccountSession? session;
+  final ValueChanged<AccountSession?>? onSessionChanged;
 
   @override
   State<MainShellScreen> createState() => _MainShellScreenState();
@@ -297,10 +329,14 @@ class _MainShellScreenState extends State<MainShellScreen> {
     try {
       saved = await _api.saveManual(reminder);
     } catch (_) {
+      if (reminder.source == ReminderSource.googleCalendar) rethrow;
       // Keep the synced item locally if the backend is offline or unconfigured.
     }
     if (!mounted) return;
-    setState(() => _reminders.insert(0, saved));
+    setState(() {
+      _reminders.removeWhere((entry) => entry.id == saved.id);
+      _reminders.insert(0, saved);
+    });
     _refreshForegroundAlarms();
     await _syncDeviceAlarms([saved], requestPermissions: true);
   }
@@ -612,7 +648,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
             onToggleItem: _toggleChecklistItem,
             onCreateNew: _openCreateSheet,
           ),
-          const SettingsScreen(),
+          SettingsScreen(
+            session: widget.session,
+            onSessionChanged: widget.onSessionChanged,
+          ),
         ],
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,

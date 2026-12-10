@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/reminder.dart';
 import '../theme/nudgilo_tokens.dart';
@@ -19,14 +20,29 @@ class ReminderCard extends StatelessWidget {
     this.onTap,
   });
 
+  Future<void> _joinMeeting(BuildContext context, Uri url) async {
+    try {
+      if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
+    } on Exception {
+      // Show the same message if the platform cannot open the link.
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the meeting link.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final meetingUrl = Uri.tryParse(reminder.joinUrl ?? '');
     final isDone = reminder.status == ReminderStatus.done;
     final timeNum = DateFormat('h:mm').format(reminder.eventAt);
     final timeAmPm = DateFormat('a').format(reminder.eventAt);
     final nudgeTimeStr = DateFormat('h:mm a').format(reminder.nudgeAt);
-    final nudgeStr =
-        reminder.leadMinutes == 0 ? 'Exact alarm' : '🔔 $nudgeTimeStr';
+    final nudgeStr = reminder.leadMinutes == 0
+        ? 'Exact alarm'
+        : '🔔 $nudgeTimeStr';
 
     return GestureDetector(
       onTap: onTap,
@@ -152,8 +168,9 @@ class ReminderCard extends StatelessWidget {
                                         ),
                                         decoration: BoxDecoration(
                                           color: reminder.category.bg,
-                                          borderRadius:
-                                              BorderRadius.circular(8),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                         ),
                                         child: Text(
                                           reminder.category.label.toUpperCase(),
@@ -197,11 +214,28 @@ class ReminderCard extends StatelessWidget {
                               ],
                             ),
                           ),
+                          if (meetingUrl != null &&
+                              meetingUrl.scheme == 'https' &&
+                              meetingUrl.host.isNotEmpty &&
+                              meetingUrl.userInfo.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: TextButton.icon(
+                                  onPressed: () =>
+                                      _joinMeeting(context, meetingUrl),
+                                  icon: const Icon(Icons.videocam_outlined),
+                                  label: const Text('Join meeting'),
+                                ),
+                              ),
+                            ),
                           if (reminder.items.isNotEmpty)
                             Container(
                               width: double.infinity,
-                              padding:
-                                  const EdgeInsets.fromLTRB(13, 8, 13, 10),
+                              padding: const EdgeInsets.fromLTRB(13, 8, 13, 10),
                               decoration: const BoxDecoration(
                                 color: Color(0xFFFAFAFE),
                                 border: Border(
@@ -214,8 +248,9 @@ class ReminderCard extends StatelessWidget {
                               child: Wrap(
                                 spacing: 6,
                                 runSpacing: 6,
-                                children: List.generate(reminder.items.length,
-                                    (idx) {
+                                children: List.generate(reminder.items.length, (
+                                  idx,
+                                ) {
                                   final item = reminder.items[idx];
                                   return GestureDetector(
                                     onTap: () => onToggleItem?.call(idx),
@@ -228,8 +263,9 @@ class ReminderCard extends StatelessWidget {
                                         color: item.checked
                                             ? NColors.labsBg
                                             : NColors.white,
-                                        borderRadius:
-                                            BorderRadius.circular(NRadius.chip),
+                                        borderRadius: BorderRadius.circular(
+                                          NRadius.chip,
+                                        ),
                                         border: Border.all(
                                           color: item.checked
                                               ? NColors.labs

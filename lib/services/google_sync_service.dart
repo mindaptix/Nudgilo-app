@@ -18,10 +18,7 @@ class GoogleSyncException implements Exception {
 }
 
 class GoogleSyncResult {
-  const GoogleSyncResult({
-    required this.email,
-    required this.items,
-  });
+  const GoogleSyncResult({required this.email, required this.items});
 
   final String email;
   final List<AppPreviewItem> items;
@@ -29,8 +26,7 @@ class GoogleSyncResult {
 
 /// Real Google Sign-In + Google Calendar & Gmail REST API client.
 class GoogleSyncService {
-  GoogleSyncService({http.Client? client})
-    : _client = client ?? http.Client();
+  GoogleSyncService({http.Client? client}) : _client = client ?? http.Client();
 
   static const calendarScope =
       'https://www.googleapis.com/auth/calendar.readonly';
@@ -49,10 +45,16 @@ class GoogleSyncService {
 
   Future<void> _ensureInitialized() async {
     if (_initialized) return;
-    final clientId = (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS && _iosClientId.isNotEmpty)
+    final clientId =
+        (!kIsWeb &&
+            defaultTargetPlatform == TargetPlatform.iOS &&
+            _iosClientId.isNotEmpty)
         ? _iosClientId
         : null;
-    final serverClientId = _serverClientId.isNotEmpty ? _serverClientId : null;
+    final configuredServerId = _serverClientId.trim();
+    final serverClientId = configuredServerId.isEmpty
+        ? null
+        : configuredServerId;
     await GoogleSignIn.instance.initialize(
       clientId: clientId,
       serverClientId: serverClientId,
@@ -61,8 +63,8 @@ class GoogleSyncService {
   }
 
   Future<GoogleSignInAccount> _authenticate(List<String> scopes) async {
-    await _ensureInitialized();
     try {
+      await _ensureInitialized();
       final existing =
           _account ??
           await GoogleSignIn.instance.attemptLightweightAuthentication();
@@ -77,11 +79,27 @@ class GoogleSyncService {
       return account;
     } on GoogleSignInException catch (error) {
       if (error.code == GoogleSignInExceptionCode.canceled) {
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+          throw const GoogleSyncException(
+            'Google sign-in did not complete. If you selected an account, '
+            'check that this build’s package and signing SHA-1 match an Android '
+            'OAuth client in the same project as the Web client.',
+          );
+        }
         throw const GoogleSyncException('Google sign-in was cancelled.');
       }
+      if (!kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android &&
+          _serverClientId.trim().isEmpty &&
+          (error.description?.toLowerCase().contains('serverclientid') ??
+              false)) {
+        throw const GoogleSyncException(
+          'Google Sign-In requires a Web application OAuth client ID. '
+          'Build Nudgilo with GOOGLE_SERVER_CLIENT_ID set to that ID.',
+        );
+      }
       throw GoogleSyncException(
-        error.description ??
-            'Google Sign-In failed. Add your OAuth Client ID / GoogleService-Info.plist configuration.',
+        error.description ?? 'Google Sign-In failed. Add your OAuth Client ID / GoogleService-Info.plist configuration.',
       );
     } catch (error) {
       throw GoogleSyncException(
@@ -135,8 +153,8 @@ class GoogleSyncService {
         'Google Calendar returned ${response.statusCode}.',
       );
     }
-    final data = jsonDecode(utf8.decode(response.bodyBytes))
-        as Map<String, dynamic>;
+    final data =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     final rawItems = (data['items'] as List? ?? const [])
         .cast<Map<String, dynamic>>();
     final items = <AppPreviewItem>[];
@@ -144,8 +162,7 @@ class GoogleSyncService {
       final summary = (ev['summary'] as String?)?.trim();
       if (summary == null || summary.isEmpty) continue;
       final start = ev['start'] as Map<String, dynamic>?;
-      final startStr =
-          (start?['dateTime'] ?? start?['date']) as String?;
+      final startStr = (start?['dateTime'] ?? start?['date']) as String?;
       if (startStr == null) continue;
       final parsed = DateTime.tryParse(startStr)?.toLocal();
       if (parsed == null) continue;
@@ -161,6 +178,10 @@ class GoogleSyncService {
           source: ReminderSource.googleCalendar,
           leadMinutes: 10,
           eventAt: parsed,
+          externalId: ev['id'] is String
+              ? '${_account?.email}:${ev['id']}'
+              : null,
+          joinUrl: _meetingLink(ev),
         ),
       );
     }
@@ -168,6 +189,55 @@ class GoogleSyncService {
       email: _account?.email ?? 'Google account',
       items: items,
     );
+  }
+
+  String? _meetingLink(Map<String, dynamic> event) {
+    final conference = event['conferenceData'];
+    if (conference is Map && conference['entryPoints'] is List) {
+      for (final entry in conference['entryPoints'] as List) {
+        if (entry is Map && entry['entryPointType'] == 'video') {
+          final url = _httpsLink(entry['uri']);
+          if (url != null) return url.toString();
+        }
+      }
+    }
+    final meet = _httpsLink(event['hangoutLink']);
+    if (meet != null) return meet.toString();
+    for (final field in [event['location'], event['description']]) {
+      if (field is! String) continue;
+      for (final match in RegExp(
+        r'''https://[^\s<>"']+''',
+        caseSensitive: false,
+      ).allMatches(field)) {
+        final value = match
+            .group(0)!
+            .replaceAll('&amp;', '&')
+            .replaceFirst(RegExp(r'[).,;]+$'), '');
+        final url = _httpsLink(value);
+        if (url == null) continue;
+        final host = url.host.toLowerCase();
+        if (host == 'meet.google.com' ||
+            host == 'teams.microsoft.com' ||
+            host == 'teams.live.com' ||
+            host == 'zoom.us' ||
+            host.endsWith('.zoom.us') ||
+            host.endsWith('.webex.com') ||
+            host == 'meet.jit.si') {
+          return url.toString();
+        }
+      }
+    }
+    return null;
+  }
+
+  Uri? _httpsLink(Object? value) {
+    final url = value is String ? Uri.tryParse(value.trim()) : null;
+    return url != null &&
+            url.scheme == 'https' &&
+            url.host.isNotEmpty &&
+            url.userInfo.isEmpty
+        ? url
+        : null;
   }
 
   /// Signs in (if needed) and scans recent Gmail messages for travel/hotel bookings.
@@ -187,8 +257,8 @@ class GoogleSyncService {
     if (listResp.statusCode >= 400) {
       throw GoogleSyncException('Gmail API returned ${listResp.statusCode}.');
     }
-    final listData = jsonDecode(utf8.decode(listResp.bodyBytes))
-        as Map<String, dynamic>;
+    final listData =
+        jsonDecode(utf8.decode(listResp.bodyBytes)) as Map<String, dynamic>;
     final refs = (listData['messages'] as List? ?? const [])
         .cast<Map<String, dynamic>>();
 
@@ -208,8 +278,8 @@ class GoogleSyncService {
           .get(msgUri, headers: headers)
           .timeout(const Duration(seconds: 15));
       if (msgResp.statusCode >= 400) continue;
-      final msgData = jsonDecode(utf8.decode(msgResp.bodyBytes))
-          as Map<String, dynamic>;
+      final msgData =
+          jsonDecode(utf8.decode(msgResp.bodyBytes)) as Map<String, dynamic>;
       final payload = msgData['payload'] as Map<String, dynamic>?;
       final msgHeaders = (payload?['headers'] as List? ?? const [])
           .cast<Map<String, dynamic>>();
@@ -225,7 +295,10 @@ class GoogleSyncService {
         }
       }
       final lower = subject.toLowerCase();
-      final isHotel = lower.contains('hotel') || lower.contains('checkout') || lower.contains('stay');
+      final isHotel =
+          lower.contains('hotel') ||
+          lower.contains('checkout') ||
+          lower.contains('stay');
       items.add(
         AppPreviewItem(
           title: subject,

@@ -8,6 +8,35 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test(
+    'resync updates a calendar meeting and keeps its saved status',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'installation_id': 'calendar-test',
+      });
+      final api = LocalReminderApi();
+      addTearDown(api.close);
+      final event = Reminder(
+        id: 'draft',
+        externalId: 'calendar-account:event',
+        title: 'Planning',
+        category: ReminderCategory.meeting,
+        eventAt: DateTime(2030, 5, 1, 10),
+        source: ReminderSource.googleCalendar,
+        joinUrl: 'https://meet.google.com/old-link',
+      );
+      final first = await api.saveManual(event);
+      await api.changeStatus(first, ReminderStatus.done);
+      event.joinUrl = 'https://meet.google.com/new-link';
+      await api.saveManual(event);
+
+      final saved = (await api.list()).single;
+      expect(saved.id, first.id);
+      expect(saved.status, ReminderStatus.done);
+      expect(saved.joinUrl, event.joinUrl);
+    },
+  );
+
   test('stored reminders belong to this installation and stay local', () async {
     SharedPreferences.setMockInitialValues({
       'installation_id': 'this-phone',

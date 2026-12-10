@@ -9,8 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:nudgilo/main.dart';
+import 'package:nudgilo/screens/account_screen.dart';
 import 'package:nudgilo/screens/create_reminder_sheet.dart';
 import 'package:nudgilo/screens/voice_recorder_screen.dart';
+import 'package:nudgilo/services/account_session_store.dart';
 import 'package:nudgilo/services/reminder_api.dart';
 
 void main() {
@@ -25,6 +27,92 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     messenger.setMockMethodCallHandler(speech, (_) async => false);
+  });
+
+  testWidgets('completed onboarding still requires an account', (tester) async {
+    SharedPreferences.setMockInitialValues({'onboarding_completed': true});
+    await tester.pumpWidget(const NudgiloApp());
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MainShellScreen), findsNothing);
+    expect(find.byType(AccountScreen), findsOneWidget);
+    await tester.tap(find.text('New to Nudgilo? Create an account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create your account'), findsOneWidget);
+  });
+
+  testWidgets('a saved session opens Home after onboarding', (tester) async {
+    SharedPreferences.setMockInitialValues({'onboarding_completed': true});
+    await AccountSessionStore.save((
+      name: 'Test',
+      email: 'test@example.com',
+      token: 'test',
+    ));
+    final api = ReminderApi(
+      client: MockClient((_) async => http.Response('{"reminders":[]}', 200)),
+    );
+    addTearDown(api.close);
+    await tester.pumpWidget(NudgiloApp(api: api));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MainShellScreen), findsOneWidget);
+    expect(find.byType(AccountScreen), findsNothing);
+  });
+
+  test('sign-out clears the saved account session', () async {
+    await AccountSessionStore.save((
+      name: 'Test',
+      email: 'test@example.com',
+      token: 'test',
+    ));
+    expect((await AccountSessionStore.read())?.token, 'test');
+    await AccountSessionStore.clear();
+    expect(await AccountSessionStore.read(), isNull);
+  });
+
+  test('sign-up returns the session and preserves server error messages', () async {
+    const email = 'example@example.test';
+    final api = ReminderApi(
+      client: MockClient((request) async {
+        expect(request.url.path, '/api/v1/auth/sign-up');
+        return http.Response(
+          '{"account":{"name":"Example","email":"$email"},"token":"test-token"}',
+          201,
+        );
+      }),
+    );
+    final duplicate = ReminderApi(
+      client: MockClient(
+        (_) async => http.Response(
+          '{"error":"An account with this email already exists."}',
+          409,
+        ),
+      ),
+    );
+    addTearDown(api.close);
+    addTearDown(duplicate.close);
+    final session = await api.authenticate(
+      name: 'Example',
+      email: email,
+      password: 'sample-password',
+    );
+    expect(session.token, 'test-token');
+    await expectLater(
+      duplicate.authenticate(
+        name: 'Example',
+        email: email,
+        password: 'sample-password',
+      ),
+      throwsA(
+        isA<ReminderApiException>().having(
+          (error) => error.message,
+          'message',
+          'An account with this email already exists.',
+        ),
+      ),
+    );
   });
 
   tearDown(() {

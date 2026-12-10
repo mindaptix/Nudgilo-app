@@ -55,12 +55,59 @@ class ReminderApi {
         .send(request)
         .then(http.Response.fromStream)
         .timeout(const Duration(seconds: 40));
-    final data =
-        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    if (response.statusCode == 204) return {};
+    final Map<String, dynamic>? data;
+    try {
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      data = decoded is Map<String, dynamic> ? decoded : null;
+    } on FormatException {
+      throw ReminderApiException(
+        'The server returned an unreadable response (HTTP ${response.statusCode}). Try again.',
+      );
+    }
     if (response.statusCode >= 400) {
-      throw ReminderApiException(data['error'] as String? ?? 'Request failed.');
+      final message = data?['error'];
+      throw ReminderApiException(
+        message is String && message.isNotEmpty
+            ? message
+            : 'Request failed (HTTP ${response.statusCode}). Try again.',
+      );
+    }
+    if (data == null) {
+      throw const ReminderApiException(
+        'The server returned an unexpected response.',
+      );
     }
     return data;
+  }
+
+  Future<({String name, String email, String token})> authenticate({
+    required String email,
+    required String password,
+    String? name,
+  }) async {
+    final result = await _request(
+      'POST',
+      name == null ? 'auth/sign-in' : 'auth/sign-up',
+      json: {'email': email, 'password': password, 'name': ?name},
+    );
+    if (result
+        case {
+          'account': {'name': final String name, 'email': final String email},
+          'token': final String token,
+        }
+        when token.trim().isNotEmpty) {
+      return (name: name, email: email, token: token);
+    }
+    throw ReminderApiException(
+      name == null
+          ? 'The server did not return a sign-in session. Try signing in again.'
+          : 'The server did not return a sign-in session. Try signing in with the email you just registered.',
+    );
+  }
+
+  Future<void> signOut(String token) async {
+    await _request('POST', 'auth/sign-out', json: {'token': token});
   }
 
   Future<String> transcribe(Uint8List recording) async =>
@@ -211,6 +258,21 @@ class LocalReminderApi extends ReminderApi {
 
   @override
   Future<Reminder> saveManual(Reminder reminder) => _write((reminders) {
+    final externalId = reminder.externalId;
+    final index = externalId == null
+        ? -1
+        : reminders.indexWhere(
+            (entry) =>
+                entry.source == reminder.source &&
+                entry.externalId == externalId,
+          );
+    if (index >= 0) {
+      final existing = reminders[index];
+      existing.title = reminder.title;
+      existing.eventAt = reminder.eventAt;
+      existing.joinUrl = reminder.joinUrl;
+      return existing;
+    }
     final saved = _reminder({..._encode(reminder), 'id': const Uuid().v4()});
     reminders.insert(0, saved);
     return saved;

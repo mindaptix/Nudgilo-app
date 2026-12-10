@@ -16,6 +16,8 @@ class AppPreviewItem {
     this.items = const [],
     this.hoursFromNow = 2,
     this.eventAt,
+    this.externalId,
+    this.joinUrl,
   });
 
   final String title;
@@ -26,6 +28,8 @@ class AppPreviewItem {
   final List<String> items;
   final int hoursFromNow;
   final DateTime? eventAt;
+  final String? externalId;
+  final String? joinUrl;
 }
 
 class AppIntegration {
@@ -227,6 +231,7 @@ class ConnectedAppsStore extends ChangeNotifier {
       final result = await _googleSync.syncCalendar();
       app.accountLabel = result.email;
       app.previews = result.items;
+      await _importCalendarItems(app);
       app.connected = true;
       app.lastSyncedLabel = 'Synced just now';
     } else if (app.id == 'gmail') {
@@ -249,6 +254,7 @@ class ConnectedAppsStore extends ChangeNotifier {
       final result = await _googleSync.syncCalendar();
       app.accountLabel = result.email;
       app.previews = result.items;
+      await _importCalendarItems(app);
     } else if (app.id == 'gmail') {
       final result = await _googleSync.syncGmailBookings();
       app.accountLabel = result.email;
@@ -286,6 +292,13 @@ class ConnectedAppsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _importCalendarItems(AppIntegration app) async {
+    if (!app.autoImport) return;
+    for (final item in app.previews) {
+      await importPreviewItem(item);
+    }
+  }
+
   Future<void> importPreviewItem(AppPreviewItem item) async {
     final handler = onImportReminder;
     if (handler == null) return;
@@ -301,6 +314,8 @@ class ConnectedAppsStore extends ChangeNotifier {
           .map((label) => ChecklistItem(label: label, checked: false))
           .toList(),
       source: item.source,
+      externalId: item.externalId,
+      joinUrl: item.joinUrl,
     );
     await handler(reminder);
   }
