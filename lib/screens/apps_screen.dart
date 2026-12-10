@@ -226,9 +226,8 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
     } on GoogleSyncException catch (error) {
       if (!mounted) return;
       Navigator.of(context, rootNavigator: false).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
     } catch (_) {
       if (!mounted) return;
       Navigator.of(context, rootNavigator: false).pop();
@@ -258,14 +257,13 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
       );
     } on GoogleSyncException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sync failed. Try again.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Sync failed. Try again.')));
     } finally {
       if (mounted) setState(() => _syncing = false);
     }
@@ -282,9 +280,7 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not import reminder right now.'),
-        ),
+        const SnackBar(content: Text('Could not import reminder right now.')),
       );
     }
   }
@@ -298,7 +294,10 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
         return Scaffold(
           backgroundColor: NColors.canvas,
           appBar: AppBar(
-            title: Text(app.connected ? 'Settings' : 'Connect', style: NText.h2),
+            title: Text(
+              app.connected ? 'Settings' : 'Connect',
+              style: NText.h2,
+            ),
             backgroundColor: Colors.transparent,
             elevation: 0,
           ),
@@ -358,7 +357,11 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
                     ),
                   ],
                   const SizedBox(height: 8),
-                  Text(app.desc, style: NText.body, textAlign: TextAlign.center),
+                  Text(
+                    app.desc,
+                    style: NText.body,
+                    textAlign: TextAlign.center,
+                  ),
                 ],
               ),
               const SizedBox(height: 24),
@@ -407,8 +410,7 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
                     children: [
                       _DetailToggleRow(
                         title: 'Auto-import events',
-                        subtitle:
-                            'Create nudges automatically from new items',
+                        subtitle: 'Create nudges automatically from new items',
                         value: app.autoImport,
                         onChanged: (v) =>
                             _store.updateSettings(app, autoImport: v),
@@ -431,12 +433,13 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
                     style: NText.eyebrow,
                   ),
                   const SizedBox(height: 8),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: NColors.white,
+                  Material(
+                    color: NColors.white,
+                    shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(NRadius.lg),
-                      border: Border.all(color: NColors.line),
+                      side: const BorderSide(color: NColors.line),
                     ),
+                    clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
                         for (final (idx, item) in app.previews.indexed) ...[
@@ -478,11 +481,7 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
                 const Text('WHAT YOU’LL GET', style: NText.eyebrow),
                 const SizedBox(height: 10),
                 for (final (icon, title, subtitle) in app.features) ...[
-                  _FeatureCard(
-                    icon: icon,
-                    title: title,
-                    subtitle: subtitle,
-                  ),
+                  _FeatureCard(icon: icon, title: title, subtitle: subtitle),
                   const SizedBox(height: 8),
                 ],
                 const SizedBox(height: 10),

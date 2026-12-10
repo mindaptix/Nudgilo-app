@@ -108,12 +108,29 @@ class GoogleSyncService {
     }
   }
 
-  Future<Map<String, String>> _authHeaders(List<String> scopes) async {
-    final account = await _authenticate(scopes);
+  Future<Map<String, String>> _authHeaders(
+    List<String> scopes, {
+    String? connectedEmail,
+  }) async {
+    final GoogleSignInAccount account;
+    if (connectedEmail == null) {
+      account = await _authenticate(scopes);
+    } else {
+      await _ensureInitialized();
+      final existing =
+          _account ??
+          await GoogleSignIn.instance.attemptLightweightAuthentication();
+      if (existing == null || existing.email != connectedEmail) {
+        throw const GoogleSyncException(
+          'Reconnect your Google account to sync.',
+        );
+      }
+      account = _account = existing;
+    }
     try {
       final headers = await account.authorizationClient.authorizationHeaders(
         scopes,
-        promptIfNecessary: true,
+        promptIfNecessary: connectedEmail == null,
       );
       if (headers == null) {
         throw const GoogleSyncException(
@@ -132,8 +149,10 @@ class GoogleSyncService {
   }
 
   /// Signs in (if needed) and fetches upcoming primary Google Calendar events.
-  Future<GoogleSyncResult> syncCalendar() async {
-    final headers = await _authHeaders(const [calendarScope]);
+  Future<GoogleSyncResult> syncCalendar({String? connectedEmail}) async {
+    final headers = await _authHeaders(const [
+      calendarScope,
+    ], connectedEmail: connectedEmail);
     final nowUtc = DateTime.now().toUtc().toIso8601String();
     final uri = Uri.https(
       'www.googleapis.com',
@@ -241,8 +260,10 @@ class GoogleSyncService {
   }
 
   /// Signs in (if needed) and scans recent Gmail messages for travel/hotel bookings.
-  Future<GoogleSyncResult> syncGmailBookings() async {
-    final headers = await _authHeaders(const [gmailScope]);
+  Future<GoogleSyncResult> syncGmailBookings({String? connectedEmail}) async {
+    final headers = await _authHeaders(const [
+      gmailScope,
+    ], connectedEmail: connectedEmail);
     final listUri = Uri.https(
       'gmail.googleapis.com',
       '/gmail/v1/users/me/messages',
@@ -302,7 +323,7 @@ class GoogleSyncService {
       items.add(
         AppPreviewItem(
           title: subject,
-          subtitle: 'From $from · 15 min heads-up',
+          subtitle: 'From $from',
           category: isHotel ? ReminderCategory.hotel : ReminderCategory.travel,
           source: ReminderSource.gmail,
           leadMinutes: 15,

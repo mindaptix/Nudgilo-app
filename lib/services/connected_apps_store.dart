@@ -136,42 +136,6 @@ class ConnectedAppsStore extends ChangeNotifier {
       ],
       previews: const [],
     ),
-    AppIntegration(
-      id: 'outlook',
-      name: 'Outlook',
-      group: 'Calendar & Email',
-      desc: 'Sync work meetings and reminders',
-      color: const Color(0xFF0078D4),
-      icon: Icons.mark_email_unread_rounded,
-      source: ReminderSource.outlook,
-      accountLabel: 'Work Outlook',
-      features: const [
-        (
-          Icons.event_available_rounded,
-          'Outlook calendar sync',
-          'Imports Teams calls and office meetings',
-        ),
-        (
-          Icons.notifications_active_rounded,
-          '10 min heads-up',
-          'Never miss a back-to-back work call',
-        ),
-      ],
-      permissions: const [
-        'Read upcoming Outlook calendar events',
-        'Sync reminder completion status',
-      ],
-      previews: const [
-        AppPreviewItem(
-          title: 'Sprint planning call',
-          subtitle: 'Microsoft Teams · 10 min heads-up',
-          category: ReminderCategory.meeting,
-          source: ReminderSource.outlook,
-          leadMinutes: 10,
-          hoursFromNow: 3,
-        ),
-      ],
-    ),
   ];
 
   List<AppIntegration> get connectedApps =>
@@ -264,6 +228,38 @@ class ConnectedAppsStore extends ChangeNotifier {
     await _persistApp(app);
     notifyListeners();
     return app.previews.length;
+  }
+
+  bool _refreshingPreviews = false;
+
+  Future<void> refreshGooglePreviews() async {
+    if (_refreshingPreviews) return;
+    _refreshingPreviews = true;
+    try {
+      await loadPersisted();
+      for (final app in connectedApps) {
+        if (app.id != 'gcal' && app.id != 'gmail') continue;
+        final email = app.accountLabel;
+        final previous = app.previews;
+        try {
+          final result = app.id == 'gcal'
+              ? await _googleSync.syncCalendar(connectedEmail: email)
+              : await _googleSync.syncGmailBookings(connectedEmail: email);
+          if (!app.connected ||
+              app.accountLabel != email ||
+              !identical(previous, app.previews)) {
+            continue;
+          }
+          app.previews = result.items;
+          app.lastSyncedLabel = 'Synced just now';
+          notifyListeners();
+        } catch (_) {
+          // A manual sync can prompt for permission if the grant expired.
+        }
+      }
+    } finally {
+      _refreshingPreviews = false;
+    }
   }
 
   Future<void> disconnectApp(AppIntegration app) async {

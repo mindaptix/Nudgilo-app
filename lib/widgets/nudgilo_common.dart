@@ -73,15 +73,17 @@ class NudgiloGroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: margin,
-      decoration: BoxDecoration(
+    return Padding(
+      padding: margin,
+      child: Material(
         color: NColors.white,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: NColors.line),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(borderRadius),
+          side: const BorderSide(color: NColors.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: children),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(children: children),
     );
   }
 }

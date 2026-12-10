@@ -92,7 +92,19 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
     if !systemAlarm {
       try await requireNotifications(requestPermissions: requestPermissions)
     }
-    let sound = voice ? await prepareSound(id: id, date: date, text: spokenText) : nil
+    var sound: String?
+    if voice {
+      sound = await prepareSound(id: id, date: date, text: spokenText)
+      if sound == nil {
+        let shortAnnouncement = "Reminder: \(String(title.prefix(100)))"
+        if shortAnnouncement != spokenText {
+          sound = await prepareSound(id: id, date: date, text: shortAnnouncement)
+        }
+      }
+      if sound == nil {
+        NSLog("Nudgilo could not generate speech for a scheduled reminder. Using the default alert sound.")
+      }
+    }
     guard date > Date() else { throw SchedulingError.expired }
 
     if systemAlarm, await scheduleSystemAlarm(id: id, date: date, title: title, sound: sound) {
@@ -322,7 +334,7 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
 
   private func prepareSound(id: UUID, date: Date, text: String) async -> String? {
     let hash = SHA256.hash(data: Data(text.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
-    let filename = "\(notificationID(id))-\(hash).caf"
+    let filename = "\(notificationID(id))-v2-\(hash).caf"
     let manager = FileManager.default
     guard let directory = try? soundDirectory() else { return nil }
     let destination = directory.appendingPathComponent(filename)
@@ -448,19 +460,47 @@ final class SpeechSoundRenderer {
       }
       synthesizer.usesApplicationAudioSession = false
       synthesizer.write(utterance, toBufferCallback: { [weak self] buffer in
-        DispatchQueue.main.async { self?.consume(buffer) }
+        guard let pcm = buffer as? AVAudioPCMBuffer else { return }
+        if pcm.frameLength <= 1 {
+          DispatchQueue.main.async {
+            guard let self else { return }
+            self.finish(success: self.writer?.hasAudio ?? false)
+          }
+          return
+        }
+        // The synthesizer owns the callback buffer. Copy its samples before
+        // returning so the main queue writes bytes that cannot be reused.
+        guard let samples = Self.copySamples(pcm) else {
+          DispatchQueue.main.async { self?.finish(success: false) }
+          return
+        }
+        DispatchQueue.main.async { self?.consume(samples) }
       })
     }
     withExtendedLifetime(self) {}
     return rendered
   }
 
-  private func consume(_ audio: AVAudioBuffer) {
-    guard completion != nil, let buffer = audio as? AVAudioPCMBuffer else { return }
-    if buffer.frameLength <= 1 {
-      finish(success: writer?.hasAudio ?? false)
-      return
+  private nonisolated static func copySamples(_ source: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+    guard let copy = AVAudioPCMBuffer(pcmFormat: source.format, frameCapacity: source.frameLength) else {
+      return nil
     }
+    copy.frameLength = source.frameLength
+    let input = UnsafeMutableAudioBufferListPointer(source.mutableAudioBufferList)
+    let output = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
+    guard input.count == output.count else { return nil }
+    for index in input.indices {
+      let size = Int(input[index].mDataByteSize)
+      guard size <= Int(output[index].mDataByteSize),
+            let from = input[index].mData,
+            let to = output[index].mData else { return nil }
+      to.copyMemory(from: from, byteCount: size)
+    }
+    return copy
+  }
+
+  private func consume(_ buffer: AVAudioPCMBuffer) {
+    guard completion != nil else { return }
     do {
       if writer == nil { writer = try AlarmSoundWriter(url: url, format: buffer.format) }
       try writer?.append(buffer)

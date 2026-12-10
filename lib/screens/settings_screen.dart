@@ -65,18 +65,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await (await _prefs).setString('voicePace', pace);
     if (!mounted) return;
     setState(() => _voice = pace);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      await _preview.setSharedInstance(true);
+      await _preview.setIosAudioCategory(
+        IosTextToSpeechAudioCategory.playback,
+        [IosTextToSpeechAudioCategoryOptions.mixWithOthers],
+      );
+    }
     await _preview.setSpeechRate(pace == 'Slow' ? 0.4 : 0.5);
     await _preview.speak('This is how Nudgilo sounds.');
   }
 
-  Future<void> _openAlertSoundSettings(BuildContext context) async {
+  Future<void> _openAlertSoundSettings(
+    BuildContext context, {
+    required bool isIOS,
+  }) async {
     try {
-      await const MethodChannel('nudgilo/alarms')
-          .invokeMethod<void>('openAlertSoundSettings');
+      await const MethodChannel('nudgilo/alarms').invokeMethod<void>(
+        isIOS ? 'openAppSettings' : 'openAlertSoundSettings',
+      );
     } catch (_) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open Android sound settings.')),
+        const SnackBar(content: Text('Could not open sound settings.')),
       );
     }
   }
@@ -85,6 +96,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final isAndroid =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final isIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
     return Scaffold(
       backgroundColor: NColors.canvas,
@@ -167,57 +179,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    NudgiloGroupCard(
-                      children: [
-                        for (final app in connected) ...[
-                          NudgiloGroupRow(
-                            leading: Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: app.color,
-                                borderRadius: BorderRadius.circular(11),
+                    if (connected.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      NudgiloGroupCard(
+                        children: [
+                          for (final (index, app) in connected.indexed) ...[
+                            if (index > 0)
+                              const Divider(height: 1, color: NColors.line),
+                            NudgiloGroupRow(
+                              leading: Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  color: app.color,
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                child: Icon(
+                                  app.icon,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
                               ),
-                              child: Icon(
-                                app.icon,
-                                color: Colors.white,
-                                size: 18,
+                              title: app.name,
+                              subtitle: app.lastSyncedLabel,
+                              trailing: const Icon(
+                                Icons.chevron_right_rounded,
+                                color: NColors.muted,
+                                size: 20,
+                              ),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => AppDetailScreen(app: app),
+                                ),
                               ),
                             ),
-                            title: app.name,
-                            subtitle: app.lastSyncedLabel,
-                            trailing: const Icon(
-                              Icons.chevron_right_rounded,
-                              color: NColors.muted,
-                              size: 20,
-                            ),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => AppDetailScreen(app: app),
-                              ),
-                            ),
-                          ),
-                          const Divider(height: 1, color: NColors.line),
+                          ],
                         ],
-                        NudgiloGroupRow(
-                          leading: const NudgiloMiniIcon(
-                            icon: Icons.add_rounded,
-                            color: NColors.brand,
-                            bg: NColors.brandSoft,
-                          ),
-                          title: 'Connect more apps',
-                          titleColor: NColors.brand,
-                          subtitle: 'Google Calendar, Gmail & Outlook',
-                          trailing: const SizedBox.shrink(),
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const ConnectedAppsScreen(),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ],
                 );
               },
@@ -264,7 +263,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 10),
             NudgiloGroupCard(
               children: [
-                if (isAndroid) ...[
+                if (isAndroid || isIOS) ...[
                   NudgiloGroupRow(
                     leading: NudgiloMiniIcon(
                       icon: Icons.music_note_rounded,
@@ -272,13 +271,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       bg: NColors.brandSoft,
                     ),
                     title: 'Alarm sound',
-                    subtitle: 'Tap Sound in Android settings to choose a tone.',
+                    subtitle: isIOS
+                        ? 'Open iPhone Settings to enable notification sounds.'
+                        : 'Tap Sound in Android settings to choose a tone.',
                     trailing: const Icon(
                       Icons.chevron_right_rounded,
                       color: NColors.muted,
                       size: 20,
                     ),
-                    onTap: () => _openAlertSoundSettings(context),
+                    onTap: () => _openAlertSoundSettings(context, isIOS: isIOS),
                   ),
                   const Divider(height: 1, color: NColors.line),
                 ],

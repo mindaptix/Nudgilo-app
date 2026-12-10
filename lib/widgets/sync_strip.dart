@@ -23,7 +23,7 @@ class SyncStrip extends StatelessWidget {
             ? 'Connect your apps'
             : 'Synced with ${connected.length} ${connected.length == 1 ? 'app' : 'apps'}';
         final subtitle = connected.isEmpty
-            ? 'Google Calendar, Gmail & Outlook'
+            ? 'Google Calendar & Gmail'
             : connected.take(3).map((a) => a.name).join(' · ');
 
         return GestureDetector(

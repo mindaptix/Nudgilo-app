@@ -102,6 +102,15 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
       items: _items,
       source: ReminderSource.manual,
     );
+    if (!reminder.nudgeAt.isAfter(DateTime.now())) {
+      final alertTime = TimeOfDay.fromDateTime(reminder.nudgeAt)
+          .format(context);
+      _showSnackBar(
+        'The alert time ($alertTime) has already passed. '
+        'Choose a later reminder time or a shorter lead time.',
+      );
+      return;
+    }
 
     setState(() => _saving = true);
     try {

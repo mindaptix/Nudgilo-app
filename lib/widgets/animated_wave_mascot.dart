@@ -4,9 +4,16 @@ import 'package:flutter/material.dart';
 
 /// Animated Nudgilo mascot that waves its right arm and catches a bouncing pink ball.
 class AnimatedWaveMascot extends StatefulWidget {
-  const AnimatedWaveMascot({super.key, this.size = 100});
+  const AnimatedWaveMascot({
+    super.key,
+    this.size = 100,
+    this.pushing = false,
+    this.showBall = true,
+  });
 
   final double size;
+  final bool pushing;
+  final bool showBall;
 
   @override
   State<AnimatedWaveMascot> createState() => _AnimatedWaveMascotState();
@@ -21,8 +28,16 @@ class _AnimatedWaveMascotState extends State<AnimatedWaveMascot>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    )..repeat();
+      duration: const Duration(milliseconds: 1800),
+    );
+    final isTestBinding = WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('TestWidgetsFlutterBinding');
+    if (isTestBinding) {
+      _controller.value = 0.25;
+    } else {
+      _controller.repeat();
+    }
   }
 
   @override
@@ -39,7 +54,11 @@ class _AnimatedWaveMascotState extends State<AnimatedWaveMascot>
       child: AnimatedBuilder(
         animation: _controller,
         builder: (context, _) => CustomPaint(
-          painter: _WaveMascotPainter(progress: _controller.value),
+          painter: _WaveMascotPainter(
+            progress: _controller.value,
+            pushing: widget.pushing,
+            showBall: widget.showBall,
+          ),
         ),
       ),
     );
@@ -47,9 +66,15 @@ class _AnimatedWaveMascotState extends State<AnimatedWaveMascot>
 }
 
 class _WaveMascotPainter extends CustomPainter {
-  const _WaveMascotPainter({required this.progress});
+  const _WaveMascotPainter({
+    required this.progress,
+    this.pushing = false,
+    this.showBall = true,
+  });
 
   final double progress;
+  final bool pushing;
+  final bool showBall;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -66,54 +91,64 @@ class _WaveMascotPainter extends CustomPainter {
       Paint()..color = Colors.black.withValues(alpha: 0.14),
     );
 
-    // Left arm
-    final leftArm = Path()
-      ..moveTo(32, 74)
-      ..quadraticBezierTo(23, 78, 23, 88);
-    canvas.drawPath(
-      leftArm,
-      Paint()
-        ..color = outlineColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 12
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawPath(
-      leftArm,
-      Paint()
-        ..color = bodyColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 6.5
-        ..strokeCap = StrokeCap.round,
-    );
+    if (pushing) {
+      canvas.save();
+      canvas.translate(60, 106);
+      canvas.rotate(0.11);
+      canvas.translate(-60, -106);
+    }
 
-    // Animated right arm waving & catching the ball
     final bounce = math.sin(progress * math.pi);
-    final handCatchAngle = (bounce - 0.5) * 0.42;
 
-    canvas.save();
-    canvas.translate(88, 72);
-    canvas.rotate(handCatchAngle);
-    final rightArm = Path()
-      ..moveTo(0, 0)
-      ..quadraticBezierTo(12, -4, 14, -20);
-    canvas.drawPath(
-      rightArm,
-      Paint()
-        ..color = outlineColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 12
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawPath(
-      rightArm,
-      Paint()
-        ..color = bodyColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 6.5
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.restore();
+    if (!pushing) {
+      // Left arm (relaxed)
+      final leftArm = Path()
+        ..moveTo(32, 74)
+        ..quadraticBezierTo(23, 78, 23, 88);
+      canvas.drawPath(
+        leftArm,
+        Paint()
+          ..color = outlineColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 12
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawPath(
+        leftArm,
+        Paint()
+          ..color = bodyColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6.5
+          ..strokeCap = StrokeCap.round,
+      );
+
+      // Animated right arm waving & catching the ball
+      final handCatchAngle = (bounce - 0.5) * 0.42;
+
+      canvas.save();
+      canvas.translate(88, 72);
+      canvas.rotate(handCatchAngle);
+      final rightArm = Path()
+        ..moveTo(0, 0)
+        ..quadraticBezierTo(12, -4, 14, -20);
+      canvas.drawPath(
+        rightArm,
+        Paint()
+          ..color = outlineColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 12
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawPath(
+        rightArm,
+        Paint()
+          ..color = bodyColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6.5
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.restore();
+    }
 
     // Feet
     final footPaint = Paint()..color = outlineColor;
@@ -177,9 +212,17 @@ class _WaveMascotPainter extends CustomPainter {
     canvas.drawOval(rightEye, eyeFill);
     canvas.drawOval(rightEye, eyeStroke);
 
-    // Pupils track the ball
-    final lookY = 62.0 - (1 - bounce) * 2.5;
-    final lookX = 50.5 + bounce * 1.2;
+    // Pupils look right when pushing, center when walking empty-handed, or track the ball
+    final lookY = pushing
+        ? 61.0
+        : showBall
+        ? 62.0 - (1 - bounce) * 2.5
+        : 61.5;
+    final lookX = pushing
+        ? 52.0
+        : showBall
+        ? 50.5 + bounce * 1.2
+        : 51.0;
     canvas.drawCircle(Offset(lookX, lookY), 3.6, Paint()..color = outlineColor);
     canvas.drawCircle(
       Offset(lookX + 22, lookY),
@@ -222,26 +265,54 @@ class _WaveMascotPainter extends CustomPainter {
       cheekPaint,
     );
 
-    // Bouncing / caught pink ball
-    final ballCenter = Offset(96 + bounce * 6.5, 16 + bounce * 29);
-    canvas.drawCircle(
-      ballCenter,
-      9,
-      Paint()..color = const Color(0xFFFF4FA3),
-    );
-    canvas.drawCircle(
-      ballCenter,
-      9,
-      Paint()
-        ..color = outlineColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5,
-    );
+    if (pushing) {
+      // Both hands reaching forward to push the logo
+      for (final (sy, ey) in [(66.0, 62.0), (77.0, 75.0)]) {
+        final arm = Path()
+          ..moveTo(84, sy)
+          ..quadraticBezierTo(96, sy - 2, 108, ey);
+        canvas.drawPath(
+          arm,
+          Paint()
+            ..color = outlineColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 11
+            ..strokeCap = StrokeCap.round,
+        );
+        canvas.drawPath(
+          arm,
+          Paint()
+            ..color = bodyColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 6
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+      canvas.restore();
+    } else if (showBall) {
+      // Ball thrown up from hand and caught back in hand
+      final ballCenter = Offset(96 + bounce * 6.5, 14 + bounce * 31);
+      canvas.drawCircle(
+        ballCenter,
+        9,
+        Paint()..color = const Color(0xFFFF4FA3),
+      );
+      canvas.drawCircle(
+        ballCenter,
+        9,
+        Paint()
+          ..color = outlineColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5,
+      );
+    }
 
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_WaveMascotPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress ||
+      oldDelegate.pushing != pushing ||
+      oldDelegate.showBall != showBall;
 }

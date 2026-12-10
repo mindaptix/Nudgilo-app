@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:record/record.dart';
@@ -75,11 +76,11 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     }
   }
 
-  Future<void> _handleToggle(String key, bool currentValue) async {
+  Future<void> _handleToggle(String key, bool openSettings) async {
     if (_requesting) return;
     _requesting = true;
     try {
-      if (currentValue) {
+      if (openSettings) {
         await _channel.invokeMethod<void>('openAppSettings', {'permission': key});
         return;
       }
@@ -185,6 +186,15 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                     value: _exactAlarms,
                     onTap: () => _handleToggle('exactAlarms', _exactAlarms),
                   ),
+                  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => _handleToggle('exactAlarms', true),
+                        icon: const Icon(Icons.settings_outlined, size: 18),
+                        label: const Text('Open iPhone Settings'),
+                      ),
+                    ),
                   _PermRow(
                     icon: Icons.mic_rounded,
                     color: NColors.pink,

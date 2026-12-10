@@ -28,6 +28,7 @@ import 'services/local_storage.dart';
 import 'services/reminder_api.dart';
 import 'theme/nudgilo_tokens.dart';
 import 'widgets/hero_next_card.dart';
+import 'widgets/google_upcoming_items.dart';
 import 'widgets/just_say_it_carousel.dart';
 import 'widgets/reminder_card.dart';
 import 'widgets/sync_strip.dart';
@@ -314,13 +315,16 @@ class _MainShellScreenState extends State<MainShellScreen> {
       onStateChange: (state) {
         final active = state == AppLifecycleState.resumed;
         _alerts.setActive(active);
+        if (active) {
+          unawaited(ConnectedAppsStore.instance.refreshGooglePreviews());
+        }
         if (active && _reminders.isNotEmpty) {
           unawaited(_syncDeviceAlarms(List.of(_reminders)));
         }
       },
     );
     ConnectedAppsStore.instance.onImportReminder = _importSyncedReminder;
-    unawaited(ConnectedAppsStore.instance.loadPersisted());
+    unawaited(ConnectedAppsStore.instance.refreshGooglePreviews());
     _loadReminders();
   }
 
@@ -387,6 +391,12 @@ class _MainShellScreenState extends State<MainShellScreen> {
         (prefs) => prefs.getString('voicePace'),
         'Normal',
       );
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        await tts.setSharedInstance(true);
+        await tts.setIosAudioCategory(IosTextToSpeechAudioCategory.playback, [
+          IosTextToSpeechAudioCategoryOptions.mixWithOthers,
+        ]);
+      }
       await tts.setSpeechRate(pace == 'Slow' ? 0.4 : 0.5);
       await tts.awaitSpeakCompletion(true);
       if (mounted) await tts.speak(reminder.announcement);
@@ -473,7 +483,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
           ? 'Reminder saved. Enable phone alarm or notification access for alerts when Nudgilo is closed.'
           : defaultTargetPlatform == TargetPlatform.android
           ? 'Reminder saved. Allow Alarms & reminders for exact spoken alerts.'
-          : 'Reminder saved. Allow Alarms and notifications for the full spoken alert.';
+          : 'Reminder saved, but iOS could not schedule the full spoken alert. You may hear the default sound.';
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
     });
@@ -878,6 +888,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                 ),
               ),
             ),
+            const GoogleUpcomingItems(),
 
             // Just Say It Carousel -> Voice Recorder
             JustSayItCarousel(onTapSample: _openVoiceRecorder),
