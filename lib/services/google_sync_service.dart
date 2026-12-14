@@ -32,6 +32,28 @@ class GoogleSyncService {
       'https://www.googleapis.com/auth/calendar.readonly';
   static const gmailScope = 'https://www.googleapis.com/auth/gmail.readonly';
 
+  @visibleForTesting
+  static ReminderCategory? gmailBookingCategory(String subject) {
+    final booking = RegExp(
+      r'\b(booking|reservations?|confirmed|confirmation|itinerary|e[ -]?ticket|boarding pass)\b',
+      caseSensitive: false,
+    );
+    if (!booking.hasMatch(subject)) return null;
+    if (RegExp(
+      r'\b(hotel|resort|accommodation|check[ -]?in|check[ -]?out)\b',
+      caseSensitive: false,
+    ).hasMatch(subject)) {
+      return ReminderCategory.hotel;
+    }
+    if (RegExp(
+      r'\b(flight|airline|train|rail|bus|boarding pass)\b',
+      caseSensitive: false,
+    ).hasMatch(subject)) {
+      return ReminderCategory.travel;
+    }
+    return null;
+  }
+
   static const _iosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
   static const _serverClientId = String.fromEnvironment(
     'GOOGLE_SERVER_CLIENT_ID',
@@ -304,7 +326,7 @@ class GoogleSyncService {
       final payload = msgData['payload'] as Map<String, dynamic>?;
       final msgHeaders = (payload?['headers'] as List? ?? const [])
           .cast<Map<String, dynamic>>();
-      String subject = 'Travel or booking update';
+      String subject = '';
       String from = 'Gmail';
       for (final h in msgHeaders) {
         final name = (h['name'] as String?)?.toLowerCase();
@@ -315,16 +337,14 @@ class GoogleSyncService {
           from = value.split('<').first.trim().replaceAll('"', '');
         }
       }
-      final lower = subject.toLowerCase();
-      final isHotel =
-          lower.contains('hotel') ||
-          lower.contains('checkout') ||
-          lower.contains('stay');
+      final category = gmailBookingCategory(subject);
+      if (category == null) continue;
+      final isHotel = category == ReminderCategory.hotel;
       items.add(
         AppPreviewItem(
           title: subject,
           subtitle: 'From $from',
-          category: isHotel ? ReminderCategory.hotel : ReminderCategory.travel,
+          category: category,
           source: ReminderSource.gmail,
           leadMinutes: 15,
           items: isHotel

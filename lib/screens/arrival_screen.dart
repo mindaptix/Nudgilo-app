@@ -248,7 +248,6 @@ class _ArrivalScreenState extends State<ArrivalScreen> {
                         child: Column(
                           children: [
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
                                   'Delhi',
@@ -256,11 +255,17 @@ class _ArrivalScreenState extends State<ArrivalScreen> {
                                     color: const Color(0xFFF6C9BB),
                                   ),
                                 ),
-                                Text(
-                                  '${widget.reminder.title} · ${DateFormat('h:mm a').format(widget.reminder.eventAt)}',
-                                  style: NText.caption.copyWith(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w700,
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    '${widget.reminder.title} · ${DateFormat('h:mm a').format(widget.reminder.eventAt)}',
+                                    textAlign: TextAlign.end,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: NText.caption.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                               ],
