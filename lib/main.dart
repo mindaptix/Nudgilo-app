@@ -299,7 +299,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
   }
 
   final _deviceAlarms = DeviceReminderAlarms();
-  final Map<String, DateTime> _scheduledOnDevice = {};
+  final Map<String, String> _scheduledOnDevice = {};
   Future<void> _alarmQueue = Future.value();
   final List<Reminder> _reminders = [];
   final Set<String> _updating = {};
@@ -319,6 +319,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
           unawaited(ConnectedAppsStore.instance.refreshGooglePreviews());
         }
         if (active && _reminders.isNotEmpty) {
+          unawaited(_advanceDueRepeating());
           unawaited(_syncDeviceAlarms(List.of(_reminders)));
         }
       },
@@ -358,7 +359,11 @@ class _MainShellScreenState extends State<MainShellScreen> {
 
   Future<void> _loadReminders() async {
     try {
-      final reminders = await _api.list();
+      final api = _api;
+      if (api is LocalReminderApi) {
+        await api.advanceDueRepeating();
+      }
+      final reminders = await api.list();
       if (!mounted) return;
       setState(() {
         final existing = _reminders.map((reminder) => reminder.id).toSet();
@@ -374,14 +379,40 @@ class _MainShellScreenState extends State<MainShellScreen> {
     }
   }
 
+  Future<void> _advanceDueRepeating() async {
+    final api = _api;
+    if (api is! LocalReminderApi) return;
+    try {
+      final updated = await api.advanceDueRepeating();
+      if (!mounted || updated.isEmpty) return;
+      setState(() {
+        for (final next in updated) {
+          final idx = _reminders.indexWhere((r) => r.id == next.id);
+          if (idx >= 0) {
+            _reminders[idx] = next;
+          }
+          _scheduledOnDevice.remove(next.id);
+        }
+      });
+      _refreshForegroundAlarms();
+      unawaited(_syncDeviceAlarms(updated));
+    } catch (_) {
+      // Non-fatal; will retry on next load/resume.
+    }
+  }
+
   Future<void> _announceReminder(Reminder reminder) async {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     messenger.showSnackBar(
       SnackBar(content: Text('Reminder: ${reminder.title}')),
     );
-    if (reminder.alertStyle != AlertStyle.voiceAlarm) return;
-    await _speakReminder(reminder);
+    if (reminder.alertStyle == AlertStyle.voiceAlarm) {
+      await _speakReminder(reminder);
+    }
+    if (mounted && reminder.schedule.isRepeating) {
+      await _changeStatus(reminder, ReminderStatus.done);
+    }
   }
 
   Future<void> _speakReminder(Reminder reminder) async {
@@ -405,9 +436,17 @@ class _MainShellScreenState extends State<MainShellScreen> {
     }
   }
 
+  String _alarmSignature(Reminder reminder) =>
+      '${reminder.nudgeAt.millisecondsSinceEpoch}:'
+      '${reminder.schedule.name}:'
+      '${reminder.leadMinutes}:'
+      '${reminder.title}:'
+      '${reminder.announcement}';
+
   void _refreshForegroundAlarms() => _alerts.update(
     _reminders.where(
-      (reminder) => _scheduledOnDevice[reminder.id] != reminder.nudgeAt,
+      (reminder) =>
+          _scheduledOnDevice[reminder.id] != _alarmSignature(reminder),
     ),
   );
 
@@ -450,14 +489,15 @@ class _MainShellScreenState extends State<MainShellScreen> {
           continue;
         }
         final time = reminder.nudgeAt;
-        if (_scheduledOnDevice[id] == time) continue;
+        final signature = _alarmSignature(reminder);
+        if (_scheduledOnDevice[id] == signature) continue;
         final result = await _deviceAlarms.schedule(
           reminder,
           requestPermissions: canPrompt,
         );
         canPrompt = false;
         if (result == DeviceAlarmResult.scheduled) {
-          _scheduledOnDevice[id] = time;
+          _scheduledOnDevice[id] = signature;
           newlyScheduled.add(time);
         } else {
           _scheduledOnDevice.remove(id);
@@ -541,6 +581,34 @@ class _MainShellScreenState extends State<MainShellScreen> {
     if (!mounted || saved == null) return;
     setState(() => _reminders.insert(0, saved));
     _refreshForegroundAlarms();
+    await _syncDeviceAlarms([saved], requestPermissions: true);
+  }
+
+  Future<void> _openEditSheet(Reminder reminder) async {
+    final saved = await showModalBottomSheet<Reminder>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      builder: (_) => CreateReminderSheet(
+        existingReminder: reminder,
+        onCreated: _api.updateReminder,
+      ),
+    );
+    if (!mounted || saved == null) return;
+    setState(() {
+      final index = _reminders.indexWhere((entry) => entry.id == saved.id);
+      if (index >= 0) {
+        _reminders[index] = saved;
+      } else {
+        _reminders.insert(0, saved);
+      }
+      _scheduledOnDevice.remove(saved.id);
+    });
+    _refreshForegroundAlarms();
+    await _deviceAlarms.cancel(saved.id).catchError((Object _) {});
     await _syncDeviceAlarms([saved], requestPermissions: true);
   }
 
@@ -628,6 +696,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
       setState(() {
         reminder.status = saved.status;
         reminder.snoozedUntil = saved.snoozedUntil;
+        reminder.eventAt = saved.eventAt;
+        _scheduledOnDevice.remove(reminder.id);
       });
       _refreshForegroundAlarms();
       await _syncDeviceAlarms([reminder], requestPermissions: true);
@@ -875,7 +945,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
               HeroNextCard(
                 reminder: heroReminder,
                 onPreviewAlert: () => _openAlertPreview(heroReminder),
-                onEdit: _openCreateSheet,
+                onEdit: () => _openEditSheet(heroReminder),
               ),
               const SizedBox(height: 6),
             ],
@@ -922,6 +992,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   onToggleDone: () => _toggleDone(rem),
                   onToggleItem: (idx) => _toggleChecklistItem(rem, idx),
                   onTap: () => _openAlertPreview(rem),
+                  onEdit: () => _openEditSheet(rem),
                 ),
               ),
             ],
@@ -1030,6 +1101,16 @@ class _MainShellScreenState extends State<MainShellScreen> {
             ),
             const SizedBox(height: 12),
 
+            if (_loadFailed)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: NSpace.page),
+                child: TextButton.icon(
+                  onPressed: _loadReminders,
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text('Could not load reminders. Retry'),
+                ),
+              ),
+
             // Reminder List
             Expanded(
               child: filtered.isEmpty
@@ -1045,10 +1126,24 @@ class _MainShellScreenState extends State<MainShellScreen> {
                             ),
                             const SizedBox(height: 14),
                             Text(
-                              'All quiet here. Tap the mic and just say it.',
+                              switch (_reminderFilterTab) {
+                                'done' => 'No completed reminders yet.',
+                                'upcoming' =>
+                                  'No upcoming reminders. Tap + or the mic to schedule one.',
+                                _ =>
+                                  'All quiet here. Tap the mic and just say it.',
+                              },
                               style: NText.body.copyWith(color: NColors.muted),
                               textAlign: TextAlign.center,
                             ),
+                            if (_reminderFilterTab != 'done') ...[
+                              const SizedBox(height: 14),
+                              OutlinedButton.icon(
+                                onPressed: _openCreateSheet,
+                                icon: const Icon(Icons.add_rounded, size: 18),
+                                label: const Text('Create reminder'),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -1066,6 +1161,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                           onToggleDone: () => _toggleDone(rem),
                           onToggleItem: (idx) => _toggleChecklistItem(rem, idx),
                           onTap: () => _openAlertPreview(rem),
+                          onEdit: () => _openEditSheet(rem),
                         );
                       },
                     ),

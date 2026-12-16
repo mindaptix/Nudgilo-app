@@ -7,11 +7,13 @@ import '../theme/nudgilo_tokens.dart';
 
 class CreateReminderSheet extends StatefulWidget {
   final Future<Reminder> Function(Reminder newReminder) onCreated;
+  final Reminder? existingReminder;
 
   const CreateReminderSheet({
     super.key,
     required this.onCreated,
     this.initialLeadMinutes = 0,
+    this.existingReminder,
   });
 
   final int initialLeadMinutes;
@@ -24,11 +26,45 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final _titleController = TextEditingController();
   final _itemController = TextEditingController();
-  ReminderCategory _selectedCategory = ReminderCategory.meeting;
-  late int _leadMinutes = widget.initialLeadMinutes;
-  DateTime _eventTime = DateTime.now().add(const Duration(hours: 1));
-  final List<ChecklistItem> _items = [];
+  late ReminderCategory _selectedCategory;
+  late int _leadMinutes;
+  late ReminderSchedule _selectedSchedule;
+  late DateTime _eventTime;
+  late final List<ChecklistItem> _items;
+  String? _titleError;
+  String? _timeError;
   bool _saving = false;
+
+  bool get _isEditing => widget.existingReminder != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existingReminder;
+    if (existing != null) {
+      _titleController.text = existing.title;
+      _selectedCategory = existing.category;
+      _leadMinutes = existing.leadMinutes;
+      _selectedSchedule = existing.schedule;
+      _eventTime = existing.eventAt;
+      _items = existing.items
+          .map(
+            (item) => ChecklistItem(
+              label: item.label,
+              hint: item.hint,
+              checked: item.checked,
+              emoji: item.emoji,
+            ),
+          )
+          .toList();
+    } else {
+      _selectedCategory = ReminderCategory.meeting;
+      _leadMinutes = widget.initialLeadMinutes;
+      _selectedSchedule = ReminderSchedule.once;
+      _eventTime = DateTime.now().add(const Duration(hours: 1));
+      _items = [];
+    }
+  }
 
   @override
   void dispose() {
@@ -77,42 +113,76 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
       time.minute,
     );
     if (selected.hour != time.hour || selected.minute != time.minute) {
-      _showSnackBar(
-        'That time is skipped by a clock change. Choose another time.',
-      );
+      const msg =
+          'That time is skipped by a clock change. Choose another time.';
+      setState(() => _timeError = msg);
+      _showSnackBar(msg);
       return;
     }
-    setState(() => _eventTime = selected);
+    setState(() {
+      _eventTime = selected;
+      _timeError = null;
+    });
+  }
+
+  DateTime _previewNextEvent() {
+    final draft = Reminder(
+      id: 'preview',
+      title: 'preview',
+      category: _selectedCategory,
+      eventAt: _eventTime,
+      leadMinutes: _leadMinutes,
+      schedule: _selectedSchedule,
+    );
+    return draft.alignEventToSchedule();
   }
 
   Future<void> _save() async {
     if (_saving) return;
     final title = _titleController.text.trim();
     if (title.isEmpty) {
+      setState(() => _titleError = 'Title is required');
       _showSnackBar('Please enter a reminder title');
       return;
     }
 
+    final existing = widget.existingReminder;
     final reminder = Reminder(
-      id: 'manual-${DateTime.now().millisecondsSinceEpoch}',
+      id: existing?.id ?? 'manual-${DateTime.now().millisecondsSinceEpoch}',
       title: title,
       category: _selectedCategory,
       eventAt: _eventTime,
       leadMinutes: _leadMinutes,
+      alertStyle: existing?.alertStyle ?? AlertStyle.voiceAlarm,
+      schedule: _selectedSchedule,
       items: _items,
-      source: ReminderSource.manual,
+      note: existing?.note,
+      source: existing?.source ?? ReminderSource.manual,
+      externalId: existing?.externalId,
+      joinUrl: existing?.joinUrl,
+      leaveTrigger: existing?.leaveTrigger ?? false,
+      syncTo: existing?.syncTo ?? const [],
     );
-    if (!reminder.nudgeAt.isAfter(DateTime.now())) {
+    final effectiveEvent = reminder.alignEventToSchedule();
+    reminder.eventAt = effectiveEvent;
+
+    if (!_selectedSchedule.isRepeating &&
+        !reminder.nudgeAt.isAfter(DateTime.now())) {
       final alertTime = TimeOfDay.fromDateTime(reminder.nudgeAt)
           .format(context);
-      _showSnackBar(
-        'The alert time ($alertTime) has already passed. '
-        'Choose a later reminder time or a shorter lead time.',
-      );
+      final msg =
+          'The alert time ($alertTime) has already passed. '
+          'Choose a later reminder time or a shorter lead time.';
+      setState(() => _timeError = msg);
+      _showSnackBar(msg);
       return;
     }
 
-    setState(() => _saving = true);
+    setState(() {
+      _titleError = null;
+      _timeError = null;
+      _saving = true;
+    });
     try {
       final saved = await widget.onCreated(reminder);
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
@@ -171,7 +241,10 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Expanded(
-                            child: Text('Create Reminder', style: NText.h2),
+                            child: Text(
+                              _isEditing ? 'Edit Reminder' : 'Create Reminder',
+                              style: NText.h2,
+                            ),
                           ),
                           IconButton(
                             icon: const Icon(Icons.close),
@@ -194,10 +267,16 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
                           // Title Input
                           TextField(
                             controller: _titleController,
-                            autofocus: true,
+                            autofocus: !_isEditing,
+                            onChanged: (_) {
+                              if (_titleError != null) {
+                                setState(() => _titleError = null);
+                              }
+                            },
                             style: NText.h3,
                             decoration: InputDecoration(
                               hintText: 'What do you want to be nudged for?',
+                              errorText: _titleError,
                               hintStyle: NText.h3.copyWith(
                                 color: NColors.muted,
                               ),
@@ -223,9 +302,168 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
                             onPressed: _saving ? null : _chooseTime,
                             icon: const Icon(Icons.schedule),
                             label: Text(
-                              DateFormat.yMMMd().add_jm().format(_eventTime),
+                              _selectedSchedule.isRepeating
+                                  ? '${DateFormat.jm().format(_eventTime)} · Starts ${DateFormat.MMMd().format(_eventTime)}'
+                                  : DateFormat.yMMMd().add_jm().format(_eventTime),
                             ),
                           ),
+                          if (_timeError != null) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFF1F2),
+                                borderRadius: BorderRadius.circular(NRadius.md),
+                                border: Border.all(
+                                  color: const Color(0xFFFDA4AF),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.error_outline_rounded,
+                                    color: Color(0xFFBE123C),
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _timeError!,
+                                      style: NText.caption.copyWith(
+                                        color: const Color(0xFF9F1239),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 20),
+
+                          // Repeat / Schedule Selector
+                          Text('REPEAT SCHEDULE', style: NText.eyebrow),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: ReminderSchedule.values.map((sched) {
+                              final isSelected = sched == _selectedSchedule;
+                              return ChoiceChip(
+                                label: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      sched.label,
+                                      style: NText.label.copyWith(
+                                        color: isSelected
+                                            ? NColors.brand
+                                            : NColors.ink,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      sched.description,
+                                      style: NText.caption.copyWith(
+                                        fontSize: 10.5,
+                                        color: isSelected
+                                            ? NColors.brand
+                                            : NColors.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                selected: isSelected,
+                                selectedColor: NColors.brandSoft,
+                                backgroundColor: Colors.white,
+                                showCheckmark: false,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    NRadius.md,
+                                  ),
+                                  side: BorderSide(
+                                    color: isSelected
+                                        ? NColors.brand
+                                        : NColors.line,
+                                    width: isSelected ? 1.6 : 1,
+                                  ),
+                                ),
+                                onSelected: _saving
+                                    ? null
+                                    : (selected) {
+                                        if (selected) {
+                                          setState(() {
+                                            _selectedSchedule = sched;
+                                            _timeError = null;
+                                          });
+                                        }
+                                      },
+                              );
+                            }).toList(),
+                          ),
+                          if (_selectedSchedule.isRepeating) ...[
+                            const SizedBox(height: 10),
+                            Builder(
+                              builder: (context) {
+                                final nextEvent = _previewNextEvent();
+                                final nextNudge = nextEvent.subtract(
+                                  Duration(minutes: _leadMinutes),
+                                );
+                                final shiftedDay =
+                                    !_selectedSchedule.matchesWeekday(
+                                      _eventTime.weekday,
+                                    );
+                                final nextStr = DateFormat(
+                                  'EEE, MMM d · h:mm a',
+                                ).format(nextNudge);
+                                return Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: NColors.brandSoft,
+                                    borderRadius: BorderRadius.circular(
+                                      NRadius.md,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Icon(
+                                        Icons.repeat_rounded,
+                                        size: 16,
+                                        color: NColors.brand,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          shiftedDay
+                                              ? '${DateFormat.EEEE().format(_eventTime)} is outside ${_selectedSchedule.label.toLowerCase()}. First nudge: $nextStr.'
+                                              : 'Repeats ${_selectedSchedule.description} · Next nudge: $nextStr',
+                                          style: NText.caption.copyWith(
+                                            color: NColors.brandInk,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                           const SizedBox(height: 20),
 
                           // Category Selector
@@ -406,7 +644,9 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
                             ),
                             textStyle: NText.button,
                           ),
-                          child: const Text('Save Reminder'),
+                          child: Text(
+                            _isEditing ? 'Save Changes' : 'Save Reminder',
+                          ),
                         ),
                       ),
                     ),

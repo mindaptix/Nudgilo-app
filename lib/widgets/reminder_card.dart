@@ -11,6 +11,7 @@ class ReminderCard extends StatelessWidget {
   final VoidCallback onToggleDone;
   final Function(int itemIndex)? onToggleItem;
   final VoidCallback? onTap;
+  final VoidCallback? onEdit;
 
   const ReminderCard({
     super.key,
@@ -18,6 +19,7 @@ class ReminderCard extends StatelessWidget {
     required this.onToggleDone,
     this.onToggleItem,
     this.onTap,
+    this.onEdit,
   });
 
   Future<void> _joinMeeting(BuildContext context, Uri url) async {
@@ -161,30 +163,73 @@ class ReminderCard extends StatelessWidget {
                                         ],
                                       ),
                                       const SizedBox(height: 7),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 9,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: reminder.category.bg,
-                                          borderRadius: BorderRadius.circular(
-                                            8,
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 9,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: reminder.category.bg,
+                                              borderRadius: BorderRadius.circular(
+                                                8,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              reminder.category.label.toUpperCase(),
+                                              style: NText.eyebrow.copyWith(
+                                                color: reminder.category.color,
+                                                fontSize: 10,
+                                                letterSpacing: 0.2,
+                                              ),
+                                            ),
                                           ),
-                                        ),
-                                        child: Text(
-                                          reminder.category.label.toUpperCase(),
-                                          style: NText.eyebrow.copyWith(
-                                            color: reminder.category.color,
-                                            fontSize: 10,
-                                            letterSpacing: 0.2,
-                                          ),
-                                        ),
+                                          if (reminder.schedule.isRepeating)
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 3,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: NColors.brandSoft,
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                              ),
+                                              child: Text(
+                                                '🔁 ${reminder.schedule.label}',
+                                                style: NText.eyebrow.copyWith(
+                                                  color: NColors.brand,
+                                                  fontSize: 10,
+                                                  letterSpacing: 0.2,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                if (onEdit != null) ...[
+                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    onPressed: onEdit,
+                                    tooltip: 'Edit reminder',
+                                    icon: const Icon(
+                                      Icons.edit_outlined,
+                                      size: 18,
+                                      color: NColors.muted,
+                                    ),
+                                    constraints: const BoxConstraints(
+                                      minWidth: 32,
+                                      minHeight: 32,
+                                    ),
+                                    padding: EdgeInsets.zero,
+                                  ),
+                                ],
+                                const SizedBox(width: 6),
                                 GestureDetector(
                                   onTap: onToggleDone,
                                   child: Container(

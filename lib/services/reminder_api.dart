@@ -145,6 +145,7 @@ class ReminderApi {
 
   Future<Reminder> saveManual(Reminder reminder) async {
     final zone = await FlutterTimezone.getLocalTimezone();
+    final effectiveEventAt = reminder.alignEventToSchedule();
     final data = await _request(
       'POST',
       'reminders',
@@ -155,13 +156,41 @@ class ReminderApi {
         'localDateTime': DateFormat(
           "yyyy-MM-dd'T'HH:mm",
           'en_US',
-        ).format(reminder.eventAt),
+        ).format(effectiveEventAt),
         'leadMinutes': reminder.leadMinutes,
         'alertStyle': reminder.alertStyle.name,
+        'schedule': reminder.schedule.name,
+        'daysOfWeek': reminder.schedule.daysOfWeek,
         'items': reminder.items.map((item) => item.label).toList(),
       },
     );
     return _reminders(data).single;
+  }
+
+  Future<Reminder> updateReminder(Reminder reminder) async {
+    final zone = await FlutterTimezone.getLocalTimezone();
+    final effectiveEventAt = reminder.alignEventToSchedule();
+    final data = await _request(
+      'PATCH',
+      'reminders/${reminder.id}',
+      json: {
+        'title': reminder.title,
+        'category': reminder.category.name,
+        'timeZone': zone.identifier,
+        'localDateTime': DateFormat(
+          "yyyy-MM-dd'T'HH:mm",
+          'en_US',
+        ).format(effectiveEventAt),
+        'leadMinutes': reminder.leadMinutes,
+        'alertStyle': reminder.alertStyle.name,
+        'schedule': reminder.schedule.name,
+        'daysOfWeek': reminder.schedule.daysOfWeek,
+        'status': ReminderStatus.upcoming.name,
+        'snoozedUntil': null,
+        'items': reminder.items.map((item) => item.label).toList(),
+      },
+    );
+    return _reminder(data);
   }
 
   Future<Reminder> changeStatus(
@@ -189,6 +218,7 @@ class ReminderApi {
     eventAt: DateTime.parse(data['eventAt'] as String).toLocal(),
     leadMinutes: data['leadMinutes'] as int,
     alertStyle: AlertStyle.values.byName(data['alertStyle'] as String),
+    schedule: ReminderSchedule.fromJsonValue(data['schedule']),
     source: ReminderSource.values.byName(data['source'] as String),
     status: ReminderStatus.values.byName(data['status'] as String),
     spokenText: data['spokenText'] as String?,
@@ -273,9 +303,34 @@ class LocalReminderApi extends ReminderApi {
       existing.joinUrl = reminder.joinUrl;
       return existing;
     }
-    final saved = _reminder({..._encode(reminder), 'id': const Uuid().v4()});
+    final effectiveEventAt = reminder.alignEventToSchedule();
+    final saved = _reminder({
+      ..._encode(reminder),
+      'id': const Uuid().v4(),
+      'eventAt': effectiveEventAt.toUtc().toIso8601String(),
+    });
     reminders.insert(0, saved);
     return saved;
+  });
+
+  @override
+  Future<Reminder> updateReminder(Reminder reminder) => _write((reminders) {
+    final index = reminders.indexWhere((entry) => entry.id == reminder.id);
+    if (index < 0) {
+      throw const ReminderApiException('Reminder could not be found.');
+    }
+    final existing = reminders[index];
+    existing.title = reminder.title;
+    existing.category = reminder.category;
+    existing.schedule = reminder.schedule;
+    existing.leadMinutes = reminder.leadMinutes;
+    existing.alertStyle = reminder.alertStyle;
+    existing.items = List<ChecklistItem>.from(reminder.items);
+    existing.eventAt = reminder.eventAt;
+    existing.eventAt = existing.alignEventToSchedule();
+    existing.snoozedUntil = null;
+    existing.status = ReminderStatus.upcoming;
+    return existing;
   });
 
   @override
@@ -314,11 +369,41 @@ class LocalReminderApi extends ReminderApi {
         );
       }
       saved.snoozedUntil = DateTime.now().add(Duration(minutes: snoozeMinutes));
-    } else if (status == ReminderStatus.upcoming) {
-      saved.snoozedUntil = null;
+      saved.status = status;
+    } else if (status == ReminderStatus.done && saved.schedule.isRepeating) {
+      final nextEvent = saved.nextScheduledEvent();
+      if (nextEvent != null) {
+        saved.eventAt = nextEvent;
+        saved.snoozedUntil = null;
+        saved.status = ReminderStatus.upcoming;
+      } else {
+        saved.status = status;
+      }
+    } else {
+      if (status == ReminderStatus.upcoming) {
+        saved.snoozedUntil = null;
+      }
+      saved.status = status;
     }
-    saved.status = status;
     return saved;
+  });
+
+  Future<List<Reminder>> advanceDueRepeating({DateTime? now}) => _write((reminders) {
+    final reference = now ?? DateTime.now();
+    final updated = <Reminder>[];
+    for (final reminder in reminders) {
+      if (!reminder.schedule.isRepeating) continue;
+      if (reminder.status == ReminderStatus.done) continue;
+      if (reminder.nudgeAt.isAfter(reference)) continue;
+      final nextEvent = reminder.nextScheduledEvent(now: reference);
+      if (nextEvent != null) {
+        reminder.eventAt = nextEvent;
+        reminder.snoozedUntil = null;
+        reminder.status = ReminderStatus.upcoming;
+        updated.add(reminder);
+      }
+    }
+    return updated;
   });
 
   Future<void> setChecklistItem(String id, int index, bool checked) =>
@@ -334,6 +419,7 @@ class LocalReminderApi extends ReminderApi {
     'eventAt': reminder.eventAt.toUtc().toIso8601String(),
     'leadMinutes': reminder.leadMinutes,
     'alertStyle': reminder.alertStyle.name,
+    'schedule': reminder.schedule.name,
     'source': reminder.source.name,
     'status': reminder.status.name,
     'spokenText': reminder.spokenText,

@@ -86,8 +86,14 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
     guard date > Date() else { throw SchedulingError.expired }
     let voice = args["voice"] as? Bool ?? true
     let requestPermissions = args["requestPermissions"] as? Bool ?? false
+    let scheduleMode = args["schedule"] as? String ?? "once"
+    let nudgeHour = args["nudgeHour"] as? Int
+    let nudgeMinute = args["nudgeMinute"] as? Int
     let identifier = notificationID(id)
-    let systemAlarm = voice ? await alarmAuthorized(requestPermissions: requestPermissions) : false
+    let allIdentifiers = notificationIDs(id)
+    let systemAlarm = (scheduleMode == "once" && voice)
+      ? await alarmAuthorized(requestPermissions: requestPermissions)
+      : false
 
     if !systemAlarm {
       try await requireNotifications(requestPermissions: requestPermissions)
@@ -107,21 +113,62 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
     }
     guard date > Date() else { throw SchedulingError.expired }
 
-    if systemAlarm, await scheduleSystemAlarm(id: id, date: date, title: title, sound: sound) {
-      center.removePendingNotificationRequests(withIdentifiers: [identifier])
-      return sound != nil
-    }
-    if systemAlarm {
-      try await requireNotifications(requestPermissions: requestPermissions)
+    if scheduleMode == "once" {
+      if systemAlarm, await scheduleSystemAlarm(id: id, date: date, title: title, sound: sound) {
+        center.removePendingNotificationRequests(withIdentifiers: allIdentifiers)
+        return sound != nil
+      }
+      if systemAlarm {
+        try await requireNotifications(requestPermissions: requestPermissions)
+      }
     }
     try cancelSystemAlarm(id)
+    center.removePendingNotificationRequests(withIdentifiers: allIdentifiers)
+
     let content = UNMutableNotificationContent()
     content.title = title
     content.body = voice ? spokenText : "Your reminder is due."
     content.sound = sound.map { UNNotificationSound(named: UNNotificationSoundName($0)) } ?? .default
-    let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
-    let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
-    try await center.add(request)
+
+    if scheduleMode == "once" {
+      let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
+      let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+      try await center.add(request)
+    } else {
+      let cal = Calendar.current
+      let fallback = cal.dateComponents([.hour, .minute], from: date)
+      let hour = nudgeHour ?? fallback.hour ?? 9
+      let minute = nudgeMinute ?? fallback.minute ?? 0
+      let appleWeekdays: [Int]
+      switch scheduleMode {
+      case "weekdays":
+        appleWeekdays = [2, 3, 4, 5, 6]
+      case "weekends":
+        appleWeekdays = [7, 1]
+      case "allDays":
+        appleWeekdays = []
+      default:
+        appleWeekdays = []
+      }
+      if appleWeekdays.isEmpty {
+        var components = DateComponents()
+        components.hour = hour
+        components.minute = minute
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+        try await center.add(request)
+      } else {
+        for weekday in appleWeekdays {
+          var components = DateComponents()
+          components.hour = hour
+          components.minute = minute
+          components.weekday = weekday
+          let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
+          let request = UNNotificationRequest(identifier: "\(identifier)-d\(weekday)", content: content, trigger: trigger)
+          try await center.add(request)
+        }
+      }
+    }
     let settings = await center.notificationSettings()
     return !voice || (sound != nil && settings.soundSetting == .enabled)
   }
@@ -129,8 +176,9 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
   private func cancel(id: UUID) throws {
     try cancelSystemAlarm(id)
     let identifier = notificationID(id)
-    center.removePendingNotificationRequests(withIdentifiers: [identifier])
-    center.removeDeliveredNotifications(withIdentifiers: [identifier])
+    let allIdentifiers = notificationIDs(id)
+    center.removePendingNotificationRequests(withIdentifiers: allIdentifiers)
+    center.removeDeliveredNotifications(withIdentifiers: allIdentifiers)
     let manager = FileManager.default
     if let sounds = try? soundDirectory(),
        let files = try? manager.contentsOfDirectory(at: sounds, includingPropertiesForKeys: nil) {
@@ -220,6 +268,11 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
 
   private func notificationID(_ id: UUID) -> String {
     "nudgilo-\(id.uuidString)"
+  }
+
+  private func notificationIDs(_ id: UUID) -> [String] {
+    let base = notificationID(id)
+    return [base] + (1...7).map { "\(base)-d\($0)" }
   }
 
   private func requireNotifications(requestPermissions: Bool) async throws {

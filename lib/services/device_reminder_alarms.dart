@@ -22,14 +22,25 @@ class DeviceReminderAlarms {
     }
 
     try {
-      final result = await _channel.invokeMethod<bool>('schedule', {
+      final args = <String, dynamic>{
         'id': reminder.id,
         'atMillis': reminder.nudgeAt.millisecondsSinceEpoch,
         'title': reminder.title,
         'spokenText': reminder.announcement,
         'voice': reminder.alertStyle == AlertStyle.voiceAlarm,
         'requestPermissions': requestPermissions,
-      });
+      };
+      if (reminder.schedule.isRepeating) {
+        final regularNudge = reminder.eventAt.subtract(
+          Duration(minutes: reminder.leadMinutes),
+        );
+        args['schedule'] = reminder.schedule.name;
+        args['daysOfWeek'] = reminder.schedule.daysOfWeek;
+        args['nudgeHour'] = regularNudge.hour;
+        args['nudgeMinute'] = regularNudge.minute;
+        args['leadMinutes'] = reminder.leadMinutes;
+      }
+      final result = await _channel.invokeMethod<bool>('schedule', args);
       return result == true
           ? DeviceAlarmResult.scheduled
           : DeviceAlarmResult.limited;

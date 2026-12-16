@@ -95,13 +95,25 @@ class MainActivity : FlutterActivity() {
             val spokenText = call.argument<String>("spokenText")?.trim()
                 ?.takeIf { it.isNotEmpty() && it.length <= 4000 }
             val voice = call.argument<Boolean>("voice") ?: true
+            val schedule = call.argument<String>("schedule") ?: "once"
+            val nudgeHour = call.argument<Number>("nudgeHour")?.toInt() ?: -1
+            val nudgeMinute = call.argument<Number>("nudgeMinute")?.toInt() ?: -1
             if (atMillis == null || atMillis <= System.currentTimeMillis() || title == null || spokenText == null) {
                 result.error("invalid_alarm", "Choose a future time and include reminder text.", null)
                 return
             }
 
             val scheduledExactly = alarms.schedule(
-                ScheduledReminder(id, atMillis, title, spokenText, voice),
+                ScheduledReminder(
+                    id = id,
+                    atMillis = atMillis,
+                    title = title,
+                    spokenText = spokenText,
+                    voice = voice,
+                    schedule = schedule,
+                    nudgeHour = nudgeHour,
+                    nudgeMinute = nudgeMinute,
+                ),
             )
             if (call.argument<Boolean>("requestPermissions") == true) {
                 runCatching(::requestAlarmPermissions)

@@ -17,6 +17,7 @@ import android.util.Log
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import java.util.Calendar
 
 internal const val PLAY_ALARM = "com.nudgilo.nudgilo.PLAY_ALARM"
 internal const val STOP_ALARM = "com.nudgilo.nudgilo.STOP_ALARM"
@@ -32,7 +33,40 @@ internal data class ScheduledReminder(
     val spokenText: String,
     val voice: Boolean,
     val audioName: String? = null,
+    val schedule: String = "once",
+    val nudgeHour: Int = -1,
+    val nudgeMinute: Int = -1,
 ) {
+    val isRepeating: Boolean get() = schedule != "once"
+
+    fun nextOccurrenceMillis(nowMillis: Long): Long? {
+        if (!isRepeating) return null
+        val reference = Calendar.getInstance().apply { timeInMillis = atMillis }
+        val hour = if (nudgeHour in 0..23) nudgeHour else reference.get(Calendar.HOUR_OF_DAY)
+        val minute = if (nudgeMinute in 0..59) nudgeMinute else reference.get(Calendar.MINUTE)
+        for (offset in 0..14) {
+            val candidate = Calendar.getInstance().apply {
+                timeInMillis = nowMillis
+                add(Calendar.DAY_OF_YEAR, offset)
+                set(Calendar.HOUR_OF_DAY, hour)
+                set(Calendar.MINUTE, minute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val dow = candidate.get(Calendar.DAY_OF_WEEK)
+            val matches = when (schedule) {
+                "weekdays" -> dow in Calendar.MONDAY..Calendar.FRIDAY
+                "weekends" -> dow == Calendar.SATURDAY || dow == Calendar.SUNDAY
+                "allDays" -> true
+                else -> false
+            }
+            if (matches && candidate.timeInMillis > nowMillis && candidate.timeInMillis > atMillis) {
+                return candidate.timeInMillis
+            }
+        }
+        return null
+    }
+
     fun encode() = JSONObject()
         .put("id", id)
         .put("atMillis", atMillis)
@@ -40,6 +74,9 @@ internal data class ScheduledReminder(
         .put("spokenText", spokenText)
         .put("voice", voice)
         .put("audioName", audioName)
+        .put("schedule", schedule)
+        .put("nudgeHour", nudgeHour)
+        .put("nudgeMinute", nudgeMinute)
         .toString()
 
     companion object {
@@ -52,6 +89,9 @@ internal data class ScheduledReminder(
                 data.getString("spokenText"),
                 data.getBoolean("voice"),
                 if (data.isNull("audioName")) null else data.getString("audioName"),
+                data.optString("schedule", "once"),
+                data.optInt("nudgeHour", -1),
+                data.optInt("nudgeMinute", -1),
             )
         }.getOrNull()
     }
@@ -97,7 +137,9 @@ internal class ReminderAlarms(private val context: Context) {
             }.onFailure(error::addSuppressed)
             throw error
         }
-        prior?.let(::audioFile)?.delete()
+        if (prior != null && prior.audioName != reminder.audioName) {
+            audioFile(prior)?.delete()
+        }
         return exact && (reminder.voice || notificationsEnabled())
     }
 
@@ -157,6 +199,15 @@ internal class ReminderAlarms(private val context: Context) {
         directory.listFiles { file -> file.extension == "json" }.orEmpty().forEach { file ->
             val reminder = read(AtomicFile(file)) ?: return@forEach
             if (reminder.atMillis <= now) {
+                val nextMillis = reminder.nextOccurrenceMillis(now)
+                if (nextMillis != null) {
+                    val nextReminder = reminder.copy(atMillis = nextMillis)
+                    write(dataFile(nextReminder.id), nextReminder.encode().toByteArray())
+                    nextReminder.audioName?.let(retained::add)
+                    runCatching { arm(nextReminder) }
+                        .onFailure { Log.w("NudgiloAlarm", "Could not restore repeating reminder", it) }
+                    return@forEach
+                }
                 // Leave queued deliveries intact when the application is opened at the due time.
                 if (now - reminder.atMillis > 86_400_000L) {
                     forget(reminder)
@@ -303,20 +354,31 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
 
         val alarms = ReminderAlarms(context)
         val reminder = alarms.read(id)?.takeIf { it.atMillis == atMillis } ?: return
+        val nextMillis = reminder.nextOccurrenceMillis(System.currentTimeMillis())
         if (reminder.voice && intent.getBooleanExtra("exact", false)) {
             val playback = Intent(context, ReminderPlaybackService::class.java)
                 .putExtra("reminder", reminder.encode())
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(playback)
                 else context.startService(playback)
-                alarms.forget(reminder)
+                if (nextMillis != null) {
+                    runCatching { alarms.schedule(reminder.copy(atMillis = nextMillis)) }
+                        .onFailure { Log.w("NudgiloAlarm", "Could not reschedule repeating alarm", it) }
+                } else {
+                    alarms.forget(reminder)
+                }
                 return
             } catch (error: RuntimeException) {
                 Log.w("NudgiloAlarm", "Spoken playback could not start", error)
             }
         }
-        alarms.forget(reminder)
-        alarms.audioFile(reminder)?.delete()
+        if (nextMillis != null) {
+            runCatching { alarms.schedule(reminder.copy(atMillis = nextMillis)) }
+                .onFailure { Log.w("NudgiloAlarm", "Could not reschedule repeating alarm", it) }
+        } else {
+            alarms.forget(reminder)
+            alarms.audioFile(reminder)?.delete()
+        }
         alarms.notify(reminder)
     }
 }

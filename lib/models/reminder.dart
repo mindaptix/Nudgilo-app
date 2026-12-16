@@ -5,6 +5,77 @@ enum AlertStyle { voiceAlarm, notification }
 enum ReminderStatus { upcoming, snoozed, acknowledged, done, missed }
 enum ReminderSource { voice, manual, googleCalendar, outlook, slack, gmail, notion, todoist }
 
+enum ReminderSchedule {
+  once,
+  weekdays,
+  weekends,
+  allDays;
+
+  String get label => switch (this) {
+    ReminderSchedule.once => 'Once',
+    ReminderSchedule.weekdays => 'Weekdays',
+    ReminderSchedule.weekends => 'Weekends',
+    ReminderSchedule.allDays => 'All Days',
+  };
+
+  String get description => switch (this) {
+    ReminderSchedule.once => 'One-time',
+    ReminderSchedule.weekdays => 'Mon–Fri',
+    ReminderSchedule.weekends => 'Sat–Sun',
+    ReminderSchedule.allDays => 'Every day',
+  };
+
+  bool get isRepeating => this != ReminderSchedule.once;
+
+  /// ISO weekdays (DateTime.monday = 1 .. DateTime.sunday = 7).
+  List<int> get daysOfWeek => switch (this) {
+    ReminderSchedule.once => const [],
+    ReminderSchedule.weekdays => const [
+      DateTime.monday,
+      DateTime.tuesday,
+      DateTime.wednesday,
+      DateTime.thursday,
+      DateTime.friday,
+    ],
+    ReminderSchedule.weekends => const [
+      DateTime.saturday,
+      DateTime.sunday,
+    ],
+    ReminderSchedule.allDays => const [
+      DateTime.monday,
+      DateTime.tuesday,
+      DateTime.wednesday,
+      DateTime.thursday,
+      DateTime.friday,
+      DateTime.saturday,
+      DateTime.sunday,
+    ],
+  };
+
+  bool matchesWeekday(int weekday) => switch (this) {
+    ReminderSchedule.once => true,
+    ReminderSchedule.weekdays =>
+      weekday >= DateTime.monday && weekday <= DateTime.friday,
+    ReminderSchedule.weekends =>
+      weekday == DateTime.saturday || weekday == DateTime.sunday,
+    ReminderSchedule.allDays => true,
+  };
+
+  static ReminderSchedule fromJsonValue(Object? raw) {
+    if (raw is String) {
+      final normalized = raw.trim();
+      for (final value in ReminderSchedule.values) {
+        if (value.name == normalized ||
+            value.name.toLowerCase() == normalized.toLowerCase() ||
+            (normalized == 'all_days' && value == ReminderSchedule.allDays)) {
+          return value;
+        }
+      }
+    }
+    return ReminderSchedule.once;
+  }
+}
+
 class ChecklistItem {
   ChecklistItem({required this.label, this.hint, this.checked = false, this.emoji});
   final String label; // "Charger"
@@ -25,6 +96,7 @@ class Reminder {
     required this.eventAt, // event ka time (meeting 10:00)
     this.leadMinutes = 10, // kitni der pehle nudge (0 = exact time alarm, e.g. wake-up)
     this.alertStyle = AlertStyle.voiceAlarm,
+    this.schedule = ReminderSchedule.once,
     this.items = const [],
     this.note,
     this.source = ReminderSource.voice,
@@ -43,6 +115,7 @@ class Reminder {
   DateTime eventAt;
   int leadMinutes;
   AlertStyle alertStyle;
+  ReminderSchedule schedule;
   List<ChecklistItem> items;
   String? note;
   ReminderSource source;
@@ -65,6 +138,79 @@ class Reminder {
 
   /// Asli alarm/notification is time pe fire hoga.
   DateTime get nudgeAt => snoozedUntil ?? eventAt.subtract(Duration(minutes: leadMinutes));
+
+  /// Returns the earliest valid local occurrence on or after [eventAt] (and after [now])
+  /// that matches [schedule]. For [ReminderSchedule.once], returns [eventAt].
+  DateTime alignEventToSchedule({DateTime? now}) {
+    final localEvent = eventAt.toLocal();
+    if (!schedule.isRepeating) return localEvent;
+    final reference = (now ?? DateTime.now()).toLocal();
+    final eventDate = DateTime(localEvent.year, localEvent.month, localEvent.day);
+    final refDate = DateTime(reference.year, reference.month, reference.day);
+    final startDate = eventDate.isAfter(refDate) ? eventDate : refDate;
+    return _findNextMatchingOccurrence(
+      startDate: startDate,
+      hour: localEvent.hour,
+      minute: localEvent.minute,
+      leadMinutes: leadMinutes,
+      schedule: schedule,
+      after: reference,
+    ) ?? localEvent;
+  }
+
+  /// Returns the next occurrence strictly after the current [eventAt] (and after [now]),
+  /// or null for one-time reminders.
+  DateTime? nextScheduledEvent({DateTime? now}) {
+    if (!schedule.isRepeating) return null;
+    final localEvent = eventAt.toLocal();
+    final reference = (now ?? DateTime.now()).toLocal();
+    final nextDayAfterEvent = DateTime(
+      localEvent.year,
+      localEvent.month,
+      localEvent.day + 1,
+    );
+    final refDate = DateTime(reference.year, reference.month, reference.day);
+    final startDate =
+        nextDayAfterEvent.isAfter(refDate) ? nextDayAfterEvent : refDate;
+    return _findNextMatchingOccurrence(
+      startDate: startDate,
+      hour: localEvent.hour,
+      minute: localEvent.minute,
+      leadMinutes: leadMinutes,
+      schedule: schedule,
+      after: reference,
+    );
+  }
+
+  static DateTime? _findNextMatchingOccurrence({
+    required DateTime startDate,
+    required int hour,
+    required int minute,
+    required int leadMinutes,
+    required ReminderSchedule schedule,
+    required DateTime after,
+  }) {
+    for (var offset = 0; offset < 14; offset++) {
+      final candidate = DateTime(
+        startDate.year,
+        startDate.month,
+        startDate.day + offset,
+        hour,
+        minute,
+      );
+      if (candidate.hour != hour || candidate.minute != minute) {
+        continue;
+      }
+      if (!schedule.matchesWeekday(candidate.weekday)) {
+        continue;
+      }
+      final candidateNudge = candidate.subtract(Duration(minutes: leadMinutes));
+      if (candidateNudge.isAfter(after)) {
+        return candidate;
+      }
+    }
+    return null;
+  }
 }
 
 /// LLM se aane wala JSON (ek sentence mein MULTIPLE reminders ho sakte hain).
@@ -88,6 +234,7 @@ class ParsedReminder {
     this.date,
     this.time,
     this.leadMinutes,
+    this.schedule = ReminderSchedule.once,
     this.items = const [],
     this.confidence = 1,
     this.assumption,
@@ -100,6 +247,7 @@ class ParsedReminder {
   final String? date; // yyyy-MM-dd, null = ambiguous
   final String? time; // HH:mm 24h
   final int? leadMinutes; // null → user default (Settings)
+  final ReminderSchedule schedule;
   final List<String> items;
   final double confidence;
   final String? assumption; // UI mein "✨ AM guessed from…" dikhana
@@ -114,6 +262,7 @@ class ParsedReminder {
         date: j['date'],
         time: j['time'],
         leadMinutes: j['lead_minutes'],
+        schedule: ReminderSchedule.fromJsonValue(j['schedule']),
         items: List<String>.from(j['items'] ?? const []),
         confidence: (j['confidence'] ?? 1).toDouble(),
         assumption: j['assumption'],
