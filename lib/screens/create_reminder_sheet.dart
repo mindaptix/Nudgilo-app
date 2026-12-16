@@ -93,9 +93,10 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
 
   Future<void> _chooseTime() async {
     final now = DateTime.now();
+    final nextEvent = _previewNextEvent();
     final date = await showDatePicker(
       context: context,
-      initialDate: _eventTime.isBefore(now) ? now : _eventTime,
+      initialDate: nextEvent.isBefore(now) ? now : nextEvent,
       firstDate: DateUtils.dateOnly(now),
       lastDate: DateTime(now.year + 10, 12, 31),
     );
@@ -201,6 +202,7 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final nextEvent = _previewNextEvent();
     return PopScope(
       canPop: !_saving,
       child: ScaffoldMessenger(
@@ -303,7 +305,7 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
                             icon: const Icon(Icons.schedule),
                             label: Text(
                               _selectedSchedule.isRepeating
-                                  ? '${DateFormat.jm().format(_eventTime)} · Starts ${DateFormat.MMMd().format(_eventTime)}'
+                                  ? '${DateFormat.jm().format(nextEvent)} · Starts ${DateFormat('EEE, MMM d').format(nextEvent)}'
                                   : DateFormat.yMMMd().add_jm().format(_eventTime),
                             ),
                           ),
@@ -403,6 +405,16 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
                                         if (selected) {
                                           setState(() {
                                             _selectedSchedule = sched;
+                                            if (sched.isRepeating) {
+                                              final now = DateTime.now();
+                                              _eventTime = DateTime(
+                                                now.year,
+                                                now.month,
+                                                now.day,
+                                                _eventTime.hour,
+                                                _eventTime.minute,
+                                              );
+                                            }
                                             _timeError = null;
                                           });
                                         }
@@ -414,14 +426,9 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
                             const SizedBox(height: 10),
                             Builder(
                               builder: (context) {
-                                final nextEvent = _previewNextEvent();
                                 final nextNudge = nextEvent.subtract(
                                   Duration(minutes: _leadMinutes),
                                 );
-                                final shiftedDay =
-                                    !_selectedSchedule.matchesWeekday(
-                                      _eventTime.weekday,
-                                    );
                                 final nextStr = DateFormat(
                                   'EEE, MMM d · h:mm a',
                                 ).format(nextNudge);
@@ -449,9 +456,7 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
-                                          shiftedDay
-                                              ? '${DateFormat.EEEE().format(_eventTime)} is outside ${_selectedSchedule.label.toLowerCase()}. First nudge: $nextStr.'
-                                              : 'Repeats ${_selectedSchedule.description} · Next nudge: $nextStr',
+                                          'Repeats ${_selectedSchedule.description} · Next nudge: $nextStr',
                                           style: NText.caption.copyWith(
                                             color: NColors.brandInk,
                                             fontWeight: FontWeight.w600,

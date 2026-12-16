@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:intl/intl.dart';
 import 'package:nudgilo/models/reminder.dart';
 import 'package:nudgilo/screens/create_reminder_sheet.dart';
 import 'package:nudgilo/services/device_reminder_alarms.dart';
@@ -263,6 +264,57 @@ void main() {
   });
 
   group('CreateReminderSheet UI & Edit Flow', () {
+    testWidgets('repeat chips show the next matching start date', (
+      tester,
+    ) async {
+      final event = DateTime.now().add(const Duration(days: 30));
+      final reminder = Reminder(
+        id: 'repeat-preview',
+        title: 'Pack backpack',
+        category: ReminderCategory.personal,
+        eventAt: event,
+        leadMinutes: 0,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CreateReminderSheet(
+            existingReminder: reminder,
+            onCreated: (value) async => value,
+          ),
+        ),
+      );
+      for (final schedule in [
+        ReminderSchedule.weekdays,
+        ReminderSchedule.weekends,
+      ]) {
+        final chip = find.text(schedule.label);
+        await tester.ensureVisible(chip);
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        final now = DateTime.now();
+        final expected = Reminder(
+          id: reminder.id,
+          title: reminder.title,
+          category: reminder.category,
+          eventAt: DateTime(
+            now.year,
+            now.month,
+            now.day,
+            event.hour,
+            event.minute,
+          ),
+          leadMinutes: 0,
+          schedule: schedule,
+        ).alignEventToSchedule(now: now);
+        expect(
+          find.textContaining(
+            'Starts ${DateFormat('EEE, MMM d').format(expected)}',
+          ),
+          findsOneWidget,
+        );
+      }
+    });
+
     testWidgets('shows schedule options, validates empty title, and supports editing', (tester) async {
       Reminder? submitted;
       await tester.pumpWidget(
