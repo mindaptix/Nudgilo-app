@@ -249,6 +249,7 @@ class LocalReminderApi extends ReminderApi {
 
   Future<List<Reminder>> _read() async {
     final preferences = await SharedPreferences.getInstance();
+    await preferences.reload();
     final value = preferences.getString(await _storageKey);
     if (value == null) return [];
     return (jsonDecode(value) as List)

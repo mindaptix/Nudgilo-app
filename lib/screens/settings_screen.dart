@@ -6,6 +6,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 
 import '../services/account_session_store.dart';
 import '../services/connected_apps_store.dart';
+import '../services/voice_wake_service.dart';
 import '../theme/nudgilo_tokens.dart';
 import '../widgets/nudgilo_common.dart';
 import 'account_screen.dart';
@@ -27,6 +28,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _preview = FlutterTts();
   String _speakLang = 'Auto';
   String _voice = 'Normal';
+  bool _backgroundVoice = false;
   int _headsUp = 0;
   int _snooze = 5;
 
@@ -40,12 +42,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final language = (await _prefs).getString('recognitionLanguage');
       final pace = (await _prefs).getString('voicePace');
+      final bgVoice = (await _prefs).getBool('backgroundVoiceEnabled');
       final headsUp = (await _prefs).getInt('headsUpMinutes');
       final snooze = (await _prefs).getInt('snoozeMinutes');
       if (!mounted) return;
       setState(() {
         _speakLang = language ?? 'Auto';
         _voice = pace ?? 'Normal';
+        _backgroundVoice = bgVoice ?? false;
         _headsUp = headsUp ?? 0;
         _snooze = snooze ?? 5;
       });
@@ -88,6 +92,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not open sound settings.')),
+      );
+    }
+  }
+
+  Future<void> _toggleBackgroundVoice(BuildContext context) async {
+    if (_backgroundVoice) {
+      await VoiceWakeService.stop();
+      await (await _prefs).setBool('backgroundVoiceEnabled', false);
+      if (mounted) setState(() => _backgroundVoice = false);
+      return;
+    }
+
+    var granted = false;
+    try {
+      granted =
+          await const MethodChannel('nudgilo/alarms').invokeMethod<bool>(
+            'requestPermission',
+            {'permission': 'backgroundVoice'},
+          ) ??
+          false;
+    } catch (_) {
+      granted = await VoiceWakeService.start();
+    }
+    if (!mounted) return;
+    await (await _prefs).setBool('backgroundVoiceEnabled', granted);
+    if (!mounted) return;
+    setState(() => _backgroundVoice = granted);
+    if (!granted && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Allow Microphone and Speech/Notification permissions to use “Hey Nudgilo” in the background.',
+          ),
+        ),
       );
     }
   }
@@ -255,6 +293,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: _voice,
                   onTap: _changeVoicePace,
                 ),
+                if (isAndroid || isIOS) ...[
+                  const Divider(height: 1, color: NColors.line),
+                  NudgiloGroupRow(
+                    leading: NudgiloMiniIcon(
+                      icon: Icons.record_voice_over_rounded,
+                      color: NColors.pink,
+                      bg: const Color(0xFFFFE6F2),
+                    ),
+                    title: '“Hey Nudgilo” background voice',
+                    subtitle: isIOS
+                        ? 'Listen while backgrounded, or use “Hey Siri, set a reminder in Nudgilo” when closed.'
+                        : 'Listen in the background and set reminders hands-free.',
+                    trailing: NudgiloToggle(value: _backgroundVoice),
+                    onTap: () => _toggleBackgroundVoice(context),
+                  ),
+                ],
               ],
             ),
 

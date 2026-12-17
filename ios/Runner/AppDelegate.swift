@@ -17,5 +17,6 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     reminderAlarms.register(with: engineBridge.applicationRegistrar.messenger())
+    VoiceWakeManager.shared.register(with: engineBridge.applicationRegistrar.messenger())
   }
 }

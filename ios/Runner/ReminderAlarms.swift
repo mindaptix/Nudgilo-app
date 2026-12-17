@@ -197,10 +197,12 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
     let micGranted = AVAudioSession.sharedInstance().recordPermission == .granted
     let locStatus = CLLocationManager().authorizationStatus
     let locGranted = locStatus == .authorizedWhenInUse || locStatus == .authorizedAlways
+    let backgroundVoiceGranted = VoiceWakeManager.shared.hasPermissions() && VoiceWakeStore.isEnabled
     return [
       "notifications": notifGranted,
       "exactAlarms": alarmGranted || notifGranted,
       "microphone": micGranted,
+      "backgroundVoice": backgroundVoiceGranted,
       "location": locGranted,
     ]
   }
@@ -234,6 +236,17 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
         _ = await UIApplication.shared.open(url)
       }
       return session.recordPermission == .granted
+    case "backgroundVoice":
+      let granted = await VoiceWakeManager.shared.requestPermissions()
+      if granted {
+        VoiceWakeStore.isEnabled = true
+        VoiceWakeManager.shared.start()
+        return true
+      }
+      if let url = URL(string: UIApplication.openSettingsURLString) {
+        _ = await UIApplication.shared.open(url)
+      }
+      return false
     case "location":
       let manager = CLLocationManager()
       let status = manager.authorizationStatus

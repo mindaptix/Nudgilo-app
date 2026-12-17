@@ -1,12 +1,16 @@
 package com.nudgilo.nudgilo
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -15,6 +19,8 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private lateinit var alarms: ReminderAlarms
     private var alarmChannel: MethodChannel? = null
+    private var voiceWakeChannel: MethodChannel? = null
+    private var voiceReminderReceiver: BroadcastReceiver? = null
     private var notificationPermissionRequested = false
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingPermissionKey: String? = null
@@ -25,12 +31,75 @@ class MainActivity : FlutterActivity() {
         alarms.restoreFuture()
         alarmChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nudgilo/alarms")
             .apply { setMethodCallHandler(::handleAlarmMethod) }
+        voiceWakeChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nudgilo/voice_wake")
+            .apply { setMethodCallHandler(::handleVoiceWakeMethod) }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    VoiceWakeService.ACTION_REMINDER_CREATED -> {
+                        voiceWakeChannel?.invokeMethod("onVoiceReminderCreated", null)
+                    }
+                    VoiceWakeService.ACTION_DEBUG_LOG -> {
+                        val msg = intent.getStringExtra(VoiceWakeService.EXTRA_DEBUG_MESSAGE)
+                        if (!msg.isNullOrEmpty()) {
+                            voiceWakeChannel?.invokeMethod("onVoiceWakeDebug", msg)
+                        }
+                    }
+                }
+            }
+        }
+        voiceReminderReceiver = receiver
+        val filter = IntentFilter().apply {
+            addAction(VoiceWakeService.ACTION_REMINDER_CREATED)
+            addAction(VoiceWakeService.ACTION_DEBUG_LOG)
+        }
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        if (VoiceWakeService.isEnabled(this) && VoiceWakeService.hasMicPermission(this)) {
+            runCatching { VoiceWakeService.start(this) }
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        voiceReminderReceiver?.let { runCatching { unregisterReceiver(it) } }
+        voiceReminderReceiver = null
         alarmChannel?.setMethodCallHandler(null)
         alarmChannel = null
+        voiceWakeChannel?.setMethodCallHandler(null)
+        voiceWakeChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    private fun handleVoiceWakeMethod(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "start" -> {
+                if (!VoiceWakeService.hasMicPermission(this)) {
+                    result.success(false)
+                    return
+                }
+                runCatching { VoiceWakeService.start(this) }
+                    .onSuccess { result.success(true) }
+                    .onFailure { result.error("voice_wake_unavailable", it.message, null) }
+            }
+            "stop" -> {
+                VoiceWakeService.stop(this)
+                result.success(true)
+            }
+            "pause" -> {
+                VoiceWakeService.pause(this)
+                result.success(true)
+            }
+            "resume" -> {
+                VoiceWakeService.resume(this)
+                result.success(true)
+            }
+            "isRunning" -> result.success(VoiceWakeService.isRunning)
+            else -> result.notImplemented()
+        }
     }
 
     private fun handleAlarmMethod(call: MethodCall, result: MethodChannel.Result) {
@@ -151,10 +220,12 @@ class MainActivity : FlutterActivity() {
                 PackageManager.PERMISSION_GRANTED ||
                 checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
                 PackageManager.PERMISSION_GRANTED
+        val backgroundVoiceEnabled = micGranted && VoiceWakeService.isEnabled(this)
         return mapOf(
             "notifications" to alarms.notificationsEnabled(),
             "exactAlarms" to alarms.canScheduleExactly(),
             "microphone" to micGranted,
+            "backgroundVoice" to backgroundVoiceEnabled,
             "location" to locationGranted,
         )
     }
@@ -222,6 +293,23 @@ class MainActivity : FlutterActivity() {
                     SINGLE_PERMISSION_REQUEST,
                 )
             }
+            "backgroundVoice" -> {
+                val needed = mutableListOf<String>()
+                if (!VoiceWakeService.hasMicPermission(this)) {
+                    needed.add(Manifest.permission.RECORD_AUDIO)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !alarms.notificationsEnabled()) {
+                    needed.add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                if (needed.isEmpty()) {
+                    runCatching { VoiceWakeService.start(this) }
+                    result.success(VoiceWakeService.isEnabled(this))
+                } else {
+                    pendingPermissionResult = result
+                    pendingPermissionKey = key
+                    requestPermissions(needed.toTypedArray(), SINGLE_PERMISSION_REQUEST)
+                }
+            }
             "location" -> {
                 pendingPermissionResult = result
                 pendingPermissionKey = key
@@ -264,6 +352,9 @@ class MainActivity : FlutterActivity() {
             val key = pendingPermissionKey
             pendingPermissionResult = null
             pendingPermissionKey = null
+            if (key == "backgroundVoice" && VoiceWakeService.hasMicPermission(this)) {
+                runCatching { VoiceWakeService.start(this) }
+            }
             val granted = if (key != null) currentPermissionsMap()[key] ?: false else false
             if (!granted && permissions.isNotEmpty() && !shouldShowRequestPermissionRationale(permissions[0])) {
                 if (key == "notifications" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

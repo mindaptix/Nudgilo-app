@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:record/record.dart';
 
+import '../services/voice_wake_service.dart';
 import '../theme/nudgilo_tokens.dart';
 import '../widgets/animated_wave_mascot.dart';
 import '../widgets/nudgilo_common.dart';
@@ -25,6 +26,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
   bool _notifications = false;
   bool _exactAlarms = false;
   bool _microphone = false;
+  bool _backgroundVoice = false;
   bool _locationLabs = false;
   bool _requesting = false;
   AudioRecorder? _recorder;
@@ -63,6 +65,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
         _notifications = result['notifications'] == true;
         _exactAlarms = result['exactAlarms'] == true;
         _microphone = result['microphone'] == true;
+        _backgroundVoice = result['backgroundVoice'] == true;
         _locationLabs = result['location'] == true;
       });
     } catch (_) {
@@ -80,6 +83,11 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     if (_requesting) return;
     _requesting = true;
     try {
+      if (key == 'backgroundVoice' && _backgroundVoice) {
+        await VoiceWakeService.stop();
+        if (mounted) setState(() => _backgroundVoice = false);
+        return;
+      }
       if (openSettings) {
         await _channel.invokeMethod<void>('openAppSettings', {'permission': key});
         return;
@@ -99,6 +107,8 @@ class _PermissionsScreenState extends State<PermissionsScreen>
             _exactAlarms = granted;
           case 'microphone':
             _microphone = granted;
+          case 'backgroundVoice':
+            _backgroundVoice = granted;
           case 'location':
             _locationLabs = granted;
         }
@@ -204,6 +214,17 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                         'Speak your reminders. You can always type instead.',
                     value: _microphone,
                     onTap: () => _handleToggle('microphone', _microphone),
+                  ),
+                  _PermRow(
+                    icon: Icons.record_voice_over_rounded,
+                    color: NColors.brand,
+                    bg: NColors.brandSoft,
+                    title: 'Background voice (“Hey Nudgilo”)',
+                    subtitle: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+                        ? 'Listen while backgrounded, or say “Hey Siri, set a reminder in Nudgilo” when closed.'
+                        : 'Listen in the background for “Hey Nudgilo” to set reminders automatically.',
+                    value: _backgroundVoice,
+                    onTap: () => _handleToggle('backgroundVoice', false),
                   ),
                   _PermRow(
                     icon: Icons.location_on_rounded,
@@ -317,7 +338,12 @@ class _PermRow extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Text(title, style: NText.h3.copyWith(fontSize: 14.5)),
+                      Flexible(
+                        child: Text(
+                          title,
+                          style: NText.h3.copyWith(fontSize: 14.5),
+                        ),
+                      ),
                       if (badge != null) ...[
                         const SizedBox(width: 6),
                         Container(

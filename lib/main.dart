@@ -26,6 +26,7 @@ import 'services/device_reminder_alarms.dart';
 import 'services/foreground_reminder_alerts.dart';
 import 'services/local_storage.dart';
 import 'services/reminder_api.dart';
+import 'services/voice_wake_service.dart';
 import 'theme/nudgilo_tokens.dart';
 import 'widgets/hero_next_card.dart';
 import 'widgets/google_upcoming_items.dart';
@@ -317,6 +318,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
         _alerts.setActive(active);
         if (active) {
           unawaited(ConnectedAppsStore.instance.refreshGooglePreviews());
+          unawaited(_loadReminders());
         }
         if (active && _reminders.isNotEmpty) {
           unawaited(_advanceDueRepeating());
@@ -325,6 +327,25 @@ class _MainShellScreenState extends State<MainShellScreen> {
       },
     );
     ConnectedAppsStore.instance.onImportReminder = _importSyncedReminder;
+    VoiceWakeService.setOnReminderCreated(
+      () {
+        if (mounted) unawaited(_loadReminders());
+      },
+      onDebug: (message) {
+        if (!mounted) return;
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        if (messenger == null) return;
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(message),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+      },
+    );
     unawaited(ConnectedAppsStore.instance.refreshGooglePreviews());
     _loadReminders();
   }
@@ -348,6 +369,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
 
   @override
   void dispose() {
+    VoiceWakeService.setOnReminderCreated(null);
     ConnectedAppsStore.instance.onImportReminder = null;
     _lifecycle.dispose();
     _alerts.dispose();

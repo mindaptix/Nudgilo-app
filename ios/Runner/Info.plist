@@ -45,6 +45,10 @@
 	<string>Nudgilo recognizes your reminder and listens for the word stop to finish recording.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Nudgilo records your voice to turn spoken commands into reminders.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Nudgilo uses your location optionally for Leave-behind detection nudges.</string>
 	<key>NSLocalNetworkUsageDescription</key>

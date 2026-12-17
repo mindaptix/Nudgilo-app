@@ -11,6 +11,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 
 import '../models/reminder.dart';
 import '../services/reminder_api.dart';
+import '../services/voice_wake_service.dart';
 import '../theme/nudgilo_tokens.dart';
 
 class VoiceRecorderScreen extends StatefulWidget {
@@ -55,7 +56,9 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
     super.initState();
     _capture = _supportsRecording;
     if (_capture) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await VoiceWakeService.pause();
         if (mounted) unawaited(_toggleRecording());
       });
     }
@@ -87,6 +90,7 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
     final directory = _directory;
     final recorder = _recorder;
     if (recorder != null) unawaited(_disposeRecording(recorder, directory));
+    unawaited(VoiceWakeService.resume());
     super.dispose();
   }
 

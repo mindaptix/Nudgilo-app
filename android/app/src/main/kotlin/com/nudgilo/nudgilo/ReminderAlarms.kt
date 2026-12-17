@@ -390,6 +390,9 @@ class RestoreReminderAlarmsReceiver : BroadcastReceiver() {
             intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
         ) {
             ReminderAlarms(context).restoreFuture()
+            if (VoiceWakeService.isEnabled(context) && VoiceWakeService.hasMicPermission(context)) {
+                runCatching { VoiceWakeService.start(context) }
+            }
         }
     }
 }
