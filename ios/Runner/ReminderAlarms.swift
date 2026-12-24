@@ -147,6 +147,10 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
         appleWeekdays = [7, 1]
       case "allDays":
         appleWeekdays = []
+      case "custom":
+        // Convert ISO weekdays (Monday = 1) to Apple weekdays (Sunday = 1).
+        appleWeekdays = (args["daysOfWeek"] as? [Int] ?? []).map { $0 % 7 + 1 }
+        guard !appleWeekdays.isEmpty else { throw SchedulingError.invalid }
       default:
         appleWeekdays = []
       }
@@ -286,6 +290,7 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
   private func notificationIDs(_ id: UUID) -> [String] {
     let base = notificationID(id)
     return [base] + (1...7).map { "\(base)-d\($0)" }
+      + VoiceWakeStore.notificationIDs(id.uuidString.lowercased())
   }
 
   private func requireNotifications(requestPermissions: Bool) async throws {

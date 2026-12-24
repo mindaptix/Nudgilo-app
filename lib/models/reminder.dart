@@ -9,13 +9,15 @@ enum ReminderSchedule {
   once,
   weekdays,
   weekends,
-  allDays;
+  allDays,
+  custom;
 
   String get label => switch (this) {
     ReminderSchedule.once => 'Once',
     ReminderSchedule.weekdays => 'Weekdays',
     ReminderSchedule.weekends => 'Weekends',
     ReminderSchedule.allDays => 'All Days',
+    ReminderSchedule.custom => 'Custom',
   };
 
   String get description => switch (this) {
@@ -23,13 +25,13 @@ enum ReminderSchedule {
     ReminderSchedule.weekdays => 'Mon–Fri',
     ReminderSchedule.weekends => 'Sat–Sun',
     ReminderSchedule.allDays => 'Every day',
+    ReminderSchedule.custom => 'Chosen days',
   };
 
-  bool get isRepeating => this != ReminderSchedule.once;
-
   /// ISO weekdays (DateTime.monday = 1 .. DateTime.sunday = 7).
+  /// A [custom] schedule keeps its days in [Reminder.customDays].
   List<int> get daysOfWeek => switch (this) {
-    ReminderSchedule.once => const [],
+    ReminderSchedule.once || ReminderSchedule.custom => const [],
     ReminderSchedule.weekdays => const [
       DateTime.monday,
       DateTime.tuesday,
@@ -52,14 +54,14 @@ enum ReminderSchedule {
     ],
   };
 
-  bool matchesWeekday(int weekday) => switch (this) {
-    ReminderSchedule.once => true,
-    ReminderSchedule.weekdays =>
-      weekday >= DateTime.monday && weekday <= DateTime.friday,
-    ReminderSchedule.weekends =>
-      weekday == DateTime.saturday || weekday == DateTime.sunday,
-    ReminderSchedule.allDays => true,
-  };
+  /// The named schedule for a set of ISO weekdays, or [custom] if none matches.
+  static ReminderSchedule fromDays(Set<int> days) => values.firstWhere(
+    (value) =>
+        value != custom &&
+        value.daysOfWeek.length == days.length &&
+        days.containsAll(value.daysOfWeek),
+    orElse: () => custom,
+  );
 
   static ReminderSchedule fromJsonValue(Object? raw) {
     if (raw is String) {
@@ -107,6 +109,8 @@ class Reminder {
     this.status = ReminderStatus.upcoming,
     this.snoozedUntil,
     this.spokenText,
+    this.customDays = const [],
+    this.isTodo = false,
   });
 
   final String id;
@@ -127,6 +131,65 @@ class Reminder {
   DateTime? snoozedUntil;
   final String? spokenText;
 
+  /// ISO weekdays for [ReminderSchedule.custom].
+  List<int> customDays;
+
+  /// A to-do belongs to the calendar day of [eventAt]. It has no time or alert.
+  final bool isTodo;
+
+  List<int> get daysOfWeek => schedule == ReminderSchedule.custom
+      ? customDays
+      : schedule.daysOfWeek;
+
+  bool get isRepeating => daysOfWeek.isNotEmpty;
+
+  /// For example "Weekdays" or "Mon, Wed, Fri".
+  String get scheduleLabel => schedule == ReminderSchedule.custom
+      ? customDays.map((day) => weekdayNames[day - 1]).join(', ')
+      : schedule.label;
+
+  static const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  DateTime get day {
+    final local = eventAt.toLocal();
+    return DateTime(local.year, local.month, local.day);
+  }
+
+  /// Whether this belongs on [date], including future repeats.
+  bool occursOn(DateTime date) =>
+      day == date ||
+      (isRepeating && date.isAfter(day) && daysOfWeek.contains(date.weekday));
+
+  /// An editable copy on [date] at the same time of day.
+  Reminder copyOn(DateTime date, {String? title}) {
+    final local = eventAt.toLocal();
+    return Reminder(
+      id: id,
+      title: title ?? this.title,
+      category: category,
+      eventAt: DateTime(
+        date.year,
+        date.month,
+        date.day,
+        local.hour,
+        local.minute,
+      ),
+      leadMinutes: leadMinutes,
+      alertStyle: alertStyle,
+      schedule: schedule,
+      customDays: customDays,
+      items: items,
+      note: note,
+      source: source,
+      externalId: externalId,
+      joinUrl: joinUrl,
+      leaveTrigger: leaveTrigger,
+      syncTo: syncTo,
+      spokenText: spokenText,
+      isTodo: isTodo,
+    );
+  }
+
   String get announcement {
     final saved = spokenText?.trim();
     if (saved != null && saved.isNotEmpty && saved != 'Reminder: $title') {
@@ -143,7 +206,7 @@ class Reminder {
   /// that matches [schedule]. For [ReminderSchedule.once], returns [eventAt].
   DateTime alignEventToSchedule({DateTime? now}) {
     final localEvent = eventAt.toLocal();
-    if (!schedule.isRepeating) return localEvent;
+    if (!isRepeating) return localEvent;
     final reference = (now ?? DateTime.now()).toLocal();
     final eventDate = DateTime(localEvent.year, localEvent.month, localEvent.day);
     final refDate = DateTime(reference.year, reference.month, reference.day);
@@ -153,7 +216,7 @@ class Reminder {
       hour: localEvent.hour,
       minute: localEvent.minute,
       leadMinutes: leadMinutes,
-      schedule: schedule,
+      daysOfWeek: daysOfWeek,
       after: reference,
     ) ?? localEvent;
   }
@@ -161,7 +224,7 @@ class Reminder {
   /// Returns the next occurrence strictly after the current [eventAt] (and after [now]),
   /// or null for one-time reminders.
   DateTime? nextScheduledEvent({DateTime? now}) {
-    if (!schedule.isRepeating) return null;
+    if (!isRepeating) return null;
     final localEvent = eventAt.toLocal();
     final reference = (now ?? DateTime.now()).toLocal();
     final nextDayAfterEvent = DateTime(
@@ -177,7 +240,7 @@ class Reminder {
       hour: localEvent.hour,
       minute: localEvent.minute,
       leadMinutes: leadMinutes,
-      schedule: schedule,
+      daysOfWeek: daysOfWeek,
       after: reference,
     );
   }
@@ -187,7 +250,7 @@ class Reminder {
     required int hour,
     required int minute,
     required int leadMinutes,
-    required ReminderSchedule schedule,
+    required List<int> daysOfWeek,
     required DateTime after,
   }) {
     for (var offset = 0; offset < 14; offset++) {
@@ -201,7 +264,7 @@ class Reminder {
       if (candidate.hour != hour || candidate.minute != minute) {
         continue;
       }
-      if (!schedule.matchesWeekday(candidate.weekday)) {
+      if (!daysOfWeek.contains(candidate.weekday)) {
         continue;
       }
       final candidateNudge = candidate.subtract(Duration(minutes: leadMinutes));

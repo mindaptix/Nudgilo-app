@@ -182,6 +182,7 @@ class MainActivity : FlutterActivity() {
                     schedule = schedule,
                     nudgeHour = nudgeHour,
                     nudgeMinute = nudgeMinute,
+                    daysOfWeek = call.argument<List<Number>>("daysOfWeek").orEmpty().map { it.toInt() },
                 ),
             )
             if (call.argument<Boolean>("requestPermissions") == true) {

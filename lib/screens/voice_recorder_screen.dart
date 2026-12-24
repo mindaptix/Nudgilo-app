@@ -457,7 +457,24 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
     ),
   );
 
+  static String _repeatText(Map draft) {
+    final schedule = ReminderSchedule.fromJsonValue(draft['schedule']);
+    if (schedule == ReminderSchedule.once) return '';
+    final label = schedule == ReminderSchedule.custom
+        ? (draft['daysOfWeek'] as List)
+              .map((day) => Reminder.weekdayNames[(day as int) - 1])
+              .join(', ')
+        : schedule.label;
+    return '\nRepeats $label';
+  }
+
   static const _samples = [
+    (
+      'REPEAT',
+      ReminderCategory.personal,
+      '“Roz subah 8 baje dawai yaad dila dena.”',
+      'Roz subah 8 baje dawai yaad dila dena.',
+    ),
     (
       'MEETING',
       ReminderCategory.meeting,
@@ -834,7 +851,8 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
                 ),
                 title: Text(reminder.title, style: NText.h3),
                 subtitle: Text(
-                  DateFormat.yMMMd().add_jm().format(reminder.nudgeAt),
+                  '${DateFormat.yMMMd().add_jm().format(reminder.nudgeAt)}'
+                  '${reminder.isRepeating ? '\nRepeats ${reminder.scheduleLabel}' : ''}',
                   style: NText.caption,
                 ),
               ),
@@ -867,6 +885,7 @@ class _VoiceRecorderScreenState extends State<VoiceRecorderScreen> {
                 title: Text(reminder['title'] as String, style: NText.h3),
                 subtitle: Text(
                   'Alert at ${DateFormat.yMMMd().add_jm().format(DateTime.parse(reminder['nudgeAt'] as String).toLocal())}'
+                  '${_repeatText(reminder as Map)}'
                   '${reminder['spokenText'] == null ? '' : '\n\n“${reminder['spokenText']}”'}',
                   style: NText.caption,
                 ),

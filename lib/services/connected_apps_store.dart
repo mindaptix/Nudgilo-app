@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/reminder.dart';
 import '../theme/nudgilo_tokens.dart';
 import 'google_sync_service.dart';
+import 'reminder_api.dart';
 
 class AppPreviewItem {
   const AppPreviewItem({
@@ -277,6 +278,14 @@ class ConnectedAppsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Disconnects every app and forgets its account. Used by account deletion.
+  Future<void> forgetAll() async {
+    for (final app in connectedApps.toList()) {
+      app.accountLabel = app.name;
+      await disconnectApp(app);
+    }
+  }
+
   Future<void> updateSettings(
     AppIntegration app, {
     bool? autoImport,
@@ -290,7 +299,9 @@ class ConnectedAppsStore extends ChangeNotifier {
 
   Future<void> _importCalendarItems(AppIntegration app) async {
     if (!app.autoImport) return;
+    final deleted = await LocalReminderApi.deletedExternalIds();
     for (final item in app.previews) {
+      if (deleted.contains(item.externalId)) continue;
       await importPreviewItem(item);
     }
   }

@@ -20,7 +20,8 @@ class ForegroundReminderAlerts {
   void update(Iterable<Reminder> reminders) {
     _reminders =
         reminders.where((reminder) {
-            return (reminder.status == ReminderStatus.upcoming ||
+            return !reminder.isTodo &&
+                (reminder.status == ReminderStatus.upcoming ||
                     reminder.status == ReminderStatus.snoozed) &&
                 !reminder.nudgeAt.isBefore(_startedAt);
           }).toList()

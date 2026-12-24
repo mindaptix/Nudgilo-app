@@ -428,7 +428,8 @@ internal class VoiceWakeService : Service() {
             PARSE_URL,
             JSONObject()
                 .put("command", command)
-                .put("timeZone", TimeZone.getDefault().id),
+                .put("timeZone", TimeZone.getDefault().id)
+                .put("supportsRepeat", true),
         )
         Log.i(TAG, "Parse response: $parsed")
         debugLog("Parse response: $parsed")
@@ -669,6 +670,7 @@ internal class VoiceWakeService : Service() {
             val eventAtIso = entry.getString("eventAt")
             val leadMinutes = entry.optInt("leadMinutes", 10)
             val schedule = if (entry.isNull("schedule")) "once" else entry.optString("schedule", "once")
+            val daysOfWeek = entry.optJSONArray("daysOfWeek").toIntList()
             val rawSpoken = if (entry.isNull("spokenText")) "" else entry.optString("spokenText", "")
             val spokenText = rawSpoken.ifBlank { title }
 
@@ -689,6 +691,7 @@ internal class VoiceWakeService : Service() {
                 .put("leadMinutes", leadMinutes)
                 .put("alertStyle", "voiceAlarm")
                 .put("schedule", schedule)
+                .put("daysOfWeek", JSONArray(daysOfWeek))
                 .put("source", "voice")
                 .put("status", "upcoming")
                 .put("spokenText", spokenText)
@@ -702,6 +705,10 @@ internal class VoiceWakeService : Service() {
             val nudgeMillis = eventMillis - leadMinutes * 60_000L
             if (nudgeMillis > System.currentTimeMillis()) {
                 val cal = Calendar.getInstance().apply { timeInMillis = nudgeMillis }
+                val eventDay = Calendar.getInstance().apply { timeInMillis = eventMillis }
+                // An alert before midnight belongs to the day before its event.
+                val crossesMidnight =
+                    cal.get(Calendar.DAY_OF_YEAR) != eventDay.get(Calendar.DAY_OF_YEAR)
                 alarms.schedule(
                     ScheduledReminder(
                         id = id,
@@ -709,9 +716,14 @@ internal class VoiceWakeService : Service() {
                         title = title,
                         spokenText = spokenText,
                         voice = true,
-                        schedule = schedule,
+                        schedule = if (crossesMidnight && daysOfWeek.isNotEmpty()) "custom" else schedule,
                         nudgeHour = cal.get(Calendar.HOUR_OF_DAY),
                         nudgeMinute = cal.get(Calendar.MINUTE),
+                        daysOfWeek = if (crossesMidnight) {
+                            daysOfWeek.map { if (it == 1) 7 else it - 1 }
+                        } else {
+                            daysOfWeek
+                        },
                     ),
                 )
             }

@@ -8,10 +8,14 @@ import '../theme/nudgilo_tokens.dart';
 
 class ReminderCard extends StatelessWidget {
   final Reminder reminder;
-  final VoidCallback onToggleDone;
+  /// Null hides the check mark, for example on a preview of a later repeat.
+  final VoidCallback? onToggleDone;
   final Function(int itemIndex)? onToggleItem;
   final VoidCallback? onTap;
   final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+  final VoidCallback? onMove;
+  final String? moveLabel;
 
   const ReminderCard({
     super.key,
@@ -20,6 +24,9 @@ class ReminderCard extends StatelessWidget {
     this.onToggleItem,
     this.onTap,
     this.onEdit,
+    this.onDelete,
+    this.onMove,
+    this.moveLabel,
   });
 
   Future<void> _joinMeeting(BuildContext context, Uri url) async {
@@ -187,7 +194,7 @@ class ReminderCard extends StatelessWidget {
                                               ),
                                             ),
                                           ),
-                                          if (reminder.schedule.isRepeating)
+                                          if (reminder.isRepeating)
                                             Container(
                                               padding: const EdgeInsets.symmetric(
                                                 horizontal: 8,
@@ -199,7 +206,7 @@ class ReminderCard extends StatelessWidget {
                                                     BorderRadius.circular(8),
                                               ),
                                               child: Text(
-                                                '🔁 ${reminder.schedule.label}',
+                                                '🔁 ${reminder.scheduleLabel}',
                                                 style: NText.eyebrow.copyWith(
                                                   color: NColors.brand,
                                                   fontSize: 10,
@@ -212,25 +219,15 @@ class ReminderCard extends StatelessWidget {
                                     ],
                                   ),
                                 ),
-                                if (onEdit != null) ...[
-                                  const SizedBox(width: 4),
-                                  IconButton(
-                                    onPressed: onEdit,
-                                    tooltip: 'Edit reminder',
-                                    icon: const Icon(
-                                      Icons.edit_outlined,
-                                      size: 18,
-                                      color: NColors.muted,
-                                    ),
-                                    constraints: const BoxConstraints(
-                                      minWidth: 32,
-                                      minHeight: 32,
-                                    ),
-                                    padding: EdgeInsets.zero,
+                                if (onEdit != null && onDelete != null)
+                                  EntryMenu(
+                                    onEdit: onEdit!,
+                                    onDelete: onDelete!,
+                                    onMove: onMove,
+                                    moveLabel: moveLabel,
                                   ),
-                                ],
                                 const SizedBox(width: 6),
-                                GestureDetector(
+                                if (onToggleDone != null) GestureDetector(
                                   onTap: onToggleDone,
                                   child: Container(
                                     width: 30,
@@ -404,4 +401,37 @@ class ReminderCard extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Edit, move, and delete actions for a reminder or to-do.
+class EntryMenu extends StatelessWidget {
+  const EntryMenu({
+    super.key,
+    required this.onEdit,
+    required this.onDelete,
+    this.onMove,
+    this.moveLabel,
+  });
+
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  final VoidCallback? onMove;
+  final String? moveLabel;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
+    tooltip: 'More options',
+    icon: const Icon(Icons.more_vert_rounded, size: 20, color: NColors.muted),
+    padding: EdgeInsets.zero,
+    onSelected: (action) => action(),
+    itemBuilder: (_) => [
+      PopupMenuItem(value: onEdit, child: const Text('Edit')),
+      if (onMove != null)
+        PopupMenuItem(value: onMove, child: Text(moveLabel ?? 'Move')),
+      PopupMenuItem(
+        value: onDelete,
+        child: const Text('Delete', style: TextStyle(color: Color(0xFFBE123C))),
+      ),
+    ],
+  );
 }

@@ -14,8 +14,11 @@ class CreateReminderSheet extends StatefulWidget {
     required this.onCreated,
     this.initialLeadMinutes = 0,
     this.existingReminder,
+    this.initialDate,
   });
 
+  /// The day a new reminder starts on. Defaults to an hour from now.
+  final DateTime? initialDate;
   final int initialLeadMinutes;
 
   @override
@@ -28,12 +31,36 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
   final _itemController = TextEditingController();
   late ReminderCategory _selectedCategory;
   late int _leadMinutes;
-  late ReminderSchedule _selectedSchedule;
+  late Set<int> _repeatDays;
   late DateTime _eventTime;
   late final List<ChecklistItem> _items;
   String? _titleError;
   String? _timeError;
   bool _saving = false;
+
+  ReminderSchedule get _selectedSchedule =>
+      ReminderSchedule.fromDays(_repeatDays);
+
+  List<int> get _customDays => _selectedSchedule == ReminderSchedule.custom
+      ? (_repeatDays.toList()..sort())
+      : const [];
+
+  void _setRepeatDays(Set<int> days) {
+    setState(() {
+      _repeatDays = days;
+      if (days.isNotEmpty) {
+        final now = DateTime.now();
+        _eventTime = DateTime(
+          now.year,
+          now.month,
+          now.day,
+          _eventTime.hour,
+          _eventTime.minute,
+        );
+      }
+      _timeError = null;
+    });
+  }
 
   bool get _isEditing => widget.existingReminder != null;
 
@@ -45,7 +72,7 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
       _titleController.text = existing.title;
       _selectedCategory = existing.category;
       _leadMinutes = existing.leadMinutes;
-      _selectedSchedule = existing.schedule;
+      _repeatDays = existing.daysOfWeek.toSet();
       _eventTime = existing.eventAt;
       _items = existing.items
           .map(
@@ -60,8 +87,18 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
     } else {
       _selectedCategory = ReminderCategory.meeting;
       _leadMinutes = widget.initialLeadMinutes;
-      _selectedSchedule = ReminderSchedule.once;
+      _repeatDays = {};
       _eventTime = DateTime.now().add(const Duration(hours: 1));
+      final date = widget.initialDate;
+      if (date != null && date.isAfter(DateTime.now())) {
+        _eventTime = DateTime(
+          date.year,
+          date.month,
+          date.day,
+          _eventTime.hour,
+          _eventTime.minute,
+        );
+      }
       _items = [];
     }
   }
@@ -134,6 +171,7 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
       eventAt: _eventTime,
       leadMinutes: _leadMinutes,
       schedule: _selectedSchedule,
+      customDays: _customDays,
     );
     return draft.alignEventToSchedule();
   }
@@ -156,6 +194,7 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
       leadMinutes: _leadMinutes,
       alertStyle: existing?.alertStyle ?? AlertStyle.voiceAlarm,
       schedule: _selectedSchedule,
+      customDays: _customDays,
       items: _items,
       note: existing?.note,
       source: existing?.source ?? ReminderSource.manual,
@@ -167,7 +206,7 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
     final effectiveEvent = reminder.alignEventToSchedule();
     reminder.eventAt = effectiveEvent;
 
-    if (!_selectedSchedule.isRepeating &&
+    if (!_repeatDays.isNotEmpty &&
         !reminder.nudgeAt.isAfter(DateTime.now())) {
       final alertTime = TimeOfDay.fromDateTime(reminder.nudgeAt)
           .format(context);
@@ -198,6 +237,46 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Widget _dayButton(int day) {
+    final isSelected = _repeatDays.contains(day);
+    final name = Reminder.weekdayNames[day - 1];
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: name,
+      excludeSemantics: true,
+      child: InkWell(
+        key: ValueKey('repeat-$name'),
+        customBorder: const CircleBorder(),
+        onTap: _saving
+            ? null
+            : () => _setRepeatDays(
+                isSelected
+                    ? _repeatDays.difference({day})
+                    : {..._repeatDays, day},
+              ),
+        child: Container(
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: isSelected ? NColors.brand : Colors.white,
+            border: Border.all(
+              color: isSelected ? NColors.brand : NColors.line,
+            ),
+          ),
+          child: Text(
+            name[0],
+            style: NText.label.copyWith(
+              color: isSelected ? Colors.white : NColors.ink,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -304,7 +383,7 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
                             onPressed: _saving ? null : _chooseTime,
                             icon: const Icon(Icons.schedule),
                             label: Text(
-                              _selectedSchedule.isRepeating
+                              _repeatDays.isNotEmpty
                                   ? '${DateFormat.jm().format(nextEvent)} · Starts ${DateFormat('EEE, MMM d').format(nextEvent)}'
                                   : DateFormat.yMMMd().add_jm().format(_eventTime),
                             ),
@@ -353,7 +432,9 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
                           Wrap(
                             spacing: 8,
                             runSpacing: 8,
-                            children: ReminderSchedule.values.map((sched) {
+                            children: ReminderSchedule.values
+                                .where((s) => s != ReminderSchedule.custom)
+                                .map((sched) {
                               final isSelected = sched == _selectedSchedule;
                               return ChoiceChip(
                                 label: Column(
@@ -403,26 +484,27 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
                                     ? null
                                     : (selected) {
                                         if (selected) {
-                                          setState(() {
-                                            _selectedSchedule = sched;
-                                            if (sched.isRepeating) {
-                                              final now = DateTime.now();
-                                              _eventTime = DateTime(
-                                                now.year,
-                                                now.month,
-                                                now.day,
-                                                _eventTime.hour,
-                                                _eventTime.minute,
-                                              );
-                                            }
-                                            _timeError = null;
-                                          });
+                                          _setRepeatDays(
+                                            sched.daysOfWeek.toSet(),
+                                          );
                                         }
                                       },
                               );
                             }).toList(),
                           ),
-                          if (_selectedSchedule.isRepeating) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            'Or choose the days',
+                            style: NText.caption,
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              for (var day = 1; day <= 7; day++)
+                                Expanded(child: _dayButton(day)),
+                            ],
+                          ),
+                          if (_repeatDays.isNotEmpty) ...[
                             const SizedBox(height: 10),
                             Builder(
                               builder: (context) {
@@ -456,7 +538,7 @@ class _CreateReminderSheetState extends State<CreateReminderSheet> {
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
-                                          'Repeats ${_selectedSchedule.description} · Next nudge: $nextStr',
+                                          'Repeats ${_selectedSchedule == ReminderSchedule.custom ? _customDays.map((day) => Reminder.weekdayNames[day - 1]).join(', ') : _selectedSchedule.description} · Next nudge: $nextStr',
                                           style: NText.caption.copyWith(
                                             color: NColors.brandInk,
                                             fontWeight: FontWeight.w600,

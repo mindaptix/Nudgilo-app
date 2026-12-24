@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../services/account_deletion.dart';
 import '../services/account_session_store.dart';
 import '../services/reminder_api.dart';
 import '../theme/nudgilo_tokens.dart';
@@ -11,10 +12,12 @@ class AccountScreen extends StatefulWidget {
   const AccountScreen({
     super.key,
     this.session,
+    this.api,
     required this.onSessionChanged,
   });
 
   final AccountSession? session;
+  final ReminderApi? api;
   final ValueChanged<AccountSession?> onSessionChanged;
 
   @override
@@ -26,7 +29,7 @@ class _AccountScreenState extends State<AccountScreen>
   final _form = GlobalKey<FormState>();
   bool _creatingAccount = false;
   bool _hidePassword = true;
-  final _api = ReminderApi();
+  late final _api = widget.api ?? ReminderApi();
   late AccountSession? _session = widget.session;
   String _name = '';
   String _email = '';
@@ -76,7 +79,7 @@ class _AccountScreenState extends State<AccountScreen>
   void dispose() {
     _introController.dispose();
     _ballController.dispose();
-    _api.close();
+    if (widget.api == null) _api.close();
     super.dispose();
   }
 
@@ -144,6 +147,39 @@ class _AccountScreenState extends State<AccountScreen>
     }
   }
 
+  Future<void> _deleteAccount() async {
+    final session = _session;
+    if (_busy || session == null) return;
+    final deleted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _DeleteAccountDialog(
+        email: session.email,
+        onDelete: (password) =>
+            _api.deleteAccount(email: session.email, password: password),
+      ),
+    );
+    if (deleted != true) return;
+    if (mounted) setState(() => _busy = true);
+    final cleared = await clearDeletedAccountData();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          cleared
+              ? 'Your account was deleted.'
+              : 'Your account was deleted, but some data may remain on this '
+                    'phone. Uninstall Nudgilo to remove it.',
+        ),
+      ),
+    );
+    setState(() {
+      _session = null;
+      _busy = false;
+    });
+    widget.onSessionChanged(null);
+  }
+
   void _setMode(bool createAccount) {
     if (_creatingAccount == createAccount) return;
     _form.currentState?.reset();
@@ -183,7 +219,10 @@ class _AccountScreenState extends State<AccountScreen>
     final action = session != null
         ? 'Sign out'
         : (_creatingAccount ? 'Create account' : 'Sign in');
-    return Scaffold(
+    return PopScope(
+      // Leaving midway would keep the app open on a deleted account.
+      canPop: !_busy,
+      child: Scaffold(
       backgroundColor: NColors.canvas,
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -496,6 +535,19 @@ class _AccountScreenState extends State<AccountScreen>
                                       : Text(action),
                                 ),
                               ),
+                              if (session != null) ...[
+                                const SizedBox(height: 6),
+                                TextButton(
+                                  onPressed: _busy ? null : _deleteAccount,
+                                  child: Text(
+                                    'Delete account',
+                                    style: NText.label.copyWith(
+                                      color: _deleteColor,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ],
                               if (session == null) ...[
                                 const SizedBox(height: 6),
                                 TextButton(
@@ -562,8 +614,102 @@ class _AccountScreenState extends State<AccountScreen>
           );
         },
       ),
+      ),
     );
   }
+}
+
+const _deleteColor = Color(0xFFBE123C);
+
+/// Confirms deletion with the password. Pops true once the server has deleted
+/// the account.
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog({required this.email, required this.onDelete});
+
+  final String email;
+  final Future<void> Function(String password) onDelete;
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete() async {
+    if (_busy || _password.text.isEmpty) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onDelete(_password.text);
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = error is ReminderApiException
+            ? error.message
+            : 'Could not reach account services. Try again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_busy,
+    child: AlertDialog(
+      scrollable: true,
+      title: const Text('Delete account?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'This permanently deletes ${widget.email}, along with all '
+            'reminders, to-dos, and alarms on this phone. '
+            'You cannot undo this.',
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _password,
+            obscureText: true,
+            enabled: !_busy,
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: const [AutofillHints.password],
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _delete(),
+            decoration: InputDecoration(
+              labelText: 'Enter your password',
+              errorText: _error,
+              errorMaxLines: 3,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _busy || _password.text.isEmpty ? null : _delete,
+          style: FilledButton.styleFrom(backgroundColor: _deleteColor),
+          child: Text(_busy ? 'Deleting…' : 'Delete account'),
+        ),
+      ],
+    ),
+  );
 }
 
 class _ModeTab extends StatelessWidget {

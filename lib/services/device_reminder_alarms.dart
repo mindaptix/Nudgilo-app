@@ -17,7 +17,7 @@ class DeviceReminderAlarms {
     Reminder reminder, {
     required bool requestPermissions,
   }) async {
-    if (!supported || !reminder.nudgeAt.isAfter(DateTime.now())) {
+    if (!supported || reminder.isTodo || !reminder.nudgeAt.isAfter(DateTime.now())) {
       return DeviceAlarmResult.unavailable;
     }
 
@@ -30,12 +30,27 @@ class DeviceReminderAlarms {
         'voice': reminder.alertStyle == AlertStyle.voiceAlarm,
         'requestPermissions': requestPermissions,
       };
-      if (reminder.schedule.isRepeating) {
+      if (reminder.isRepeating) {
         final regularNudge = reminder.eventAt.subtract(
           Duration(minutes: reminder.leadMinutes),
         );
-        args['schedule'] = reminder.schedule.name;
-        args['daysOfWeek'] = reminder.schedule.daysOfWeek;
+        // An alert before midnight belongs to the day before its event.
+        final event = reminder.eventAt;
+        final shift = DateTime.utc(event.year, event.month, event.day)
+            .difference(
+              DateTime.utc(
+                regularNudge.year,
+                regularNudge.month,
+                regularNudge.day,
+              ),
+            )
+            .inDays;
+        args['schedule'] = shift == 0
+            ? reminder.schedule.name
+            : ReminderSchedule.custom.name;
+        args['daysOfWeek'] = [
+          for (final day in reminder.daysOfWeek) (day - 1 - shift) % 7 + 1,
+        ];
         args['nudgeHour'] = regularNudge.hour;
         args['nudgeMinute'] = regularNudge.minute;
         args['leadMinutes'] = reminder.leadMinutes;

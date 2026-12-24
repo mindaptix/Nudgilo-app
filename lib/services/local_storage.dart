@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -6,6 +7,10 @@ class LocalStorage {
 
   static const _installationIdKey = 'installation_id';
   static Future<String>? _installationId;
+
+  /// A cached future belongs to the test that created it.
+  @visibleForTesting
+  static void resetForTesting() => _installationId = null;
 
   /// Returns the persisted ID, initializing it once for concurrent callers.
   static Future<String> get installationId =>

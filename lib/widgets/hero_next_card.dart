@@ -154,8 +154,8 @@ class HeroNextCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 5),
                   Text(
-                    reminder.schedule.isRepeating
-                        ? 'Nudge at $nudgeTime · ${reminder.schedule.label}'
+                    reminder.isRepeating
+                        ? 'Nudge at $nudgeTime · ${reminder.scheduleLabel}'
                         : 'Nudge at $nudgeTime',
                     style: NText.caption.copyWith(
                       color: const Color(0xFFDCD4FF),

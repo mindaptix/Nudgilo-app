@@ -110,6 +110,18 @@ class ReminderApi {
     await _request('POST', 'auth/sign-out', json: {'token': token});
   }
 
+  /// Permanently deletes the account and its server data.
+  Future<void> deleteAccount({
+    required String email,
+    required String password,
+  }) async {
+    await _request(
+      'POST',
+      'auth/delete-account',
+      json: {'email': email, 'password': password},
+    );
+  }
+
   Future<String> transcribe(Uint8List recording) async =>
       (await _request(
             'POST',
@@ -123,7 +135,11 @@ class ReminderApi {
     return _request(
       'POST',
       'voice/parse',
-      json: {'command': command, 'timeZone': zone.identifier},
+      json: {
+        'command': command,
+        'timeZone': zone.identifier,
+        'supportsRepeat': true,
+      },
     );
   }
 
@@ -160,7 +176,7 @@ class ReminderApi {
         'leadMinutes': reminder.leadMinutes,
         'alertStyle': reminder.alertStyle.name,
         'schedule': reminder.schedule.name,
-        'daysOfWeek': reminder.schedule.daysOfWeek,
+        'daysOfWeek': reminder.daysOfWeek,
         'items': reminder.items.map((item) => item.label).toList(),
       },
     );
@@ -184,13 +200,17 @@ class ReminderApi {
         'leadMinutes': reminder.leadMinutes,
         'alertStyle': reminder.alertStyle.name,
         'schedule': reminder.schedule.name,
-        'daysOfWeek': reminder.schedule.daysOfWeek,
+        'daysOfWeek': reminder.daysOfWeek,
         'status': ReminderStatus.upcoming.name,
         'snoozedUntil': null,
         'items': reminder.items.map((item) => item.label).toList(),
       },
     );
     return _reminder(data);
+  }
+
+  Future<void> deleteReminder(Reminder reminder) async {
+    await _request('DELETE', 'reminders/${reminder.id}');
   }
 
   Future<Reminder> changeStatus(
@@ -215,10 +235,18 @@ class ReminderApi {
     id: data['id'] as String,
     title: data['title'] as String,
     category: ReminderCategory.values.byName(data['category'] as String),
-    eventAt: DateTime.parse(data['eventAt'] as String).toLocal(),
+    // A to-do keeps its calendar date even if the phone changes time zone.
+    eventAt: DateTime.parse(
+      (data['todoDate'] ?? data['eventAt']) as String,
+    ).toLocal(),
     leadMinutes: data['leadMinutes'] as int,
     alertStyle: AlertStyle.values.byName(data['alertStyle'] as String),
     schedule: ReminderSchedule.fromJsonValue(data['schedule']),
+    customDays:
+        data['schedule'] == ReminderSchedule.custom.name
+        ? (data['daysOfWeek'] as List? ?? const []).cast<int>()
+        : const [],
+    isTodo: data['todoDate'] != null,
     source: ReminderSource.values.byName(data['source'] as String),
     status: ReminderStatus.values.byName(data['status'] as String),
     spokenText: data['spokenText'] as String?,
@@ -324,6 +352,7 @@ class LocalReminderApi extends ReminderApi {
     existing.title = reminder.title;
     existing.category = reminder.category;
     existing.schedule = reminder.schedule;
+    existing.customDays = reminder.customDays;
     existing.leadMinutes = reminder.leadMinutes;
     existing.alertStyle = reminder.alertStyle;
     existing.items = List<ChecklistItem>.from(reminder.items);
@@ -371,7 +400,7 @@ class LocalReminderApi extends ReminderApi {
       }
       saved.snoozedUntil = DateTime.now().add(Duration(minutes: snoozeMinutes));
       saved.status = status;
-    } else if (status == ReminderStatus.done && saved.schedule.isRepeating) {
+    } else if (status == ReminderStatus.done && saved.isRepeating) {
       final nextEvent = saved.nextScheduledEvent();
       if (nextEvent != null) {
         saved.eventAt = nextEvent;
@@ -389,11 +418,43 @@ class LocalReminderApi extends ReminderApi {
     return saved;
   });
 
+  @override
+  Future<void> deleteReminder(Reminder reminder) async {
+    await _write((reminders) {
+      reminders.removeWhere((entry) => entry.id == reminder.id);
+    });
+    final externalId = reminder.externalId;
+    if (externalId == null) return;
+    // Remember deleted calendar events so the next sync does not add them back.
+    final preferences = await SharedPreferences.getInstance();
+    final deleted = await deletedExternalIds()
+      ..remove(externalId)
+      ..add(externalId);
+    await preferences.setStringList(
+      _deletedExternalIdsKey,
+      deleted.skip(deleted.length > 500 ? deleted.length - 500 : 0).toList(),
+    );
+  }
+
+  static const _deletedExternalIdsKey = 'deleted_external_ids';
+
+  static Future<List<String>> deletedExternalIds() async {
+    final preferences = await SharedPreferences.getInstance();
+    return [...?preferences.getStringList(_deletedExternalIdsKey)];
+  }
+
+  /// Removes every reminder and to-do saved on this phone.
+  Future<void> deleteAll() async {
+    await _write((reminders) => reminders.clear());
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove(_deletedExternalIdsKey);
+  }
+
   Future<List<Reminder>> advanceDueRepeating({DateTime? now}) => _write((reminders) {
     final reference = now ?? DateTime.now();
     final updated = <Reminder>[];
     for (final reminder in reminders) {
-      if (!reminder.schedule.isRepeating) continue;
+      if (!reminder.isRepeating) continue;
       if (reminder.status == ReminderStatus.done) continue;
       if (reminder.nudgeAt.isAfter(reference)) continue;
       final nextEvent = reminder.nextScheduledEvent(now: reference);
@@ -421,6 +482,9 @@ class LocalReminderApi extends ReminderApi {
     'leadMinutes': reminder.leadMinutes,
     'alertStyle': reminder.alertStyle.name,
     'schedule': reminder.schedule.name,
+    'daysOfWeek': reminder.daysOfWeek,
+    if (reminder.isTodo)
+      'todoDate': DateFormat('yyyy-MM-dd', 'en_US').format(reminder.eventAt),
     'source': reminder.source.name,
     'status': reminder.status.name,
     'spokenText': reminder.spokenText,

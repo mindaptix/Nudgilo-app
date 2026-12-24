@@ -337,11 +337,19 @@ void main() {
       expect(find.text('All Days'), findsOneWidget);
 
       // Empty title shows inline error
-      await tester.ensureVisible(find.text('Save Reminder'));
+      await tester.scrollUntilVisible(
+        find.text('Save Reminder'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('Save Reminder'));
       await tester.pumpAndSettle();
       expect(find.text('Please enter a reminder title'), findsWidgets);
       expect(submitted, isNull);
+
+      // Let the error message leave the bottom of the screen.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
 
       // Enter title and select Weekdays
       await tester.enterText(find.byType(TextField).first, 'Morning jog');
@@ -349,7 +357,11 @@ void main() {
       await tester.tap(find.text('Weekdays'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Save Reminder'));
+      await tester.scrollUntilVisible(
+        find.text('Save Reminder'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('Save Reminder'));
       await tester.pumpAndSettle();
       expect(submitted?.title, 'Morning jog');
@@ -368,6 +380,8 @@ void main() {
       Reminder? edited;
       await tester.pumpWidget(
         MaterialApp(
+          // Saving closed the only route of the first app.
+          key: const ValueKey('edit-app'),
           home: Scaffold(
             body: CreateReminderSheet(
               key: const ValueKey('edit-sheet'),
@@ -382,7 +396,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Edit Reminder'), findsOneWidget);
-      expect(find.text('Save Changes'), findsOneWidget);
       expect(find.text('Morning jog'), findsOneWidget);
 
       await tester.scrollUntilVisible(

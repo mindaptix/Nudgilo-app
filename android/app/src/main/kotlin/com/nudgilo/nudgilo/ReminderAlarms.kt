@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.AtomicFile
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
@@ -36,6 +37,8 @@ internal data class ScheduledReminder(
     val schedule: String = "once",
     val nudgeHour: Int = -1,
     val nudgeMinute: Int = -1,
+    /** ISO weekdays (Monday = 1 .. Sunday = 7) for a custom schedule. */
+    val daysOfWeek: List<Int> = emptyList(),
 ) {
     val isRepeating: Boolean get() = schedule != "once"
 
@@ -58,6 +61,8 @@ internal data class ScheduledReminder(
                 "weekdays" -> dow in Calendar.MONDAY..Calendar.FRIDAY
                 "weekends" -> dow == Calendar.SATURDAY || dow == Calendar.SUNDAY
                 "allDays" -> true
+                // Calendar counts from Sunday = 1.
+                "custom" -> (if (dow == Calendar.SUNDAY) 7 else dow - 1) in daysOfWeek
                 else -> false
             }
             if (matches && candidate.timeInMillis > nowMillis && candidate.timeInMillis > atMillis) {
@@ -77,6 +82,7 @@ internal data class ScheduledReminder(
         .put("schedule", schedule)
         .put("nudgeHour", nudgeHour)
         .put("nudgeMinute", nudgeMinute)
+        .put("daysOfWeek", JSONArray(daysOfWeek))
         .toString()
 
     companion object {
@@ -92,10 +98,14 @@ internal data class ScheduledReminder(
                 data.optString("schedule", "once"),
                 data.optInt("nudgeHour", -1),
                 data.optInt("nudgeMinute", -1),
+                data.optJSONArray("daysOfWeek").toIntList(),
             )
         }.getOrNull()
     }
 }
+
+internal fun JSONArray?.toIntList(): List<Int> =
+    if (this == null) emptyList() else (0 until length()).map { optInt(it) }
 
 internal class ReminderAlarms(private val context: Context) {
     private val manager = context.getSystemService(AlarmManager::class.java)

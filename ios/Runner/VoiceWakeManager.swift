@@ -23,6 +23,7 @@ enum VoiceWakeStore {
     let payload: [String: Any] = [
       "command": command,
       "timeZone": TimeZone.current.identifier,
+      "supportsRepeat": true,
     ]
     guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
       return ([], "Could not prepare voice command.")
@@ -85,6 +86,7 @@ enum VoiceWakeStore {
       let id = UUID().uuidString.lowercased()
       let leadMinutes = entry["leadMinutes"] as? Int ?? 10
       let schedule = entry["schedule"] as? String ?? "once"
+      let daysOfWeek = entry["daysOfWeek"] as? [Int] ?? []
       let rawSpoken = (entry["spokenText"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
       let spokenText = (rawSpoken?.isEmpty == false) ? rawSpoken! : title
       let itemLabels = entry["items"] as? [String] ?? []
@@ -100,6 +102,7 @@ enum VoiceWakeStore {
         "leadMinutes": leadMinutes,
         "alertStyle": "voiceAlarm",
         "schedule": schedule,
+        "daysOfWeek": daysOfWeek,
         "source": "voice",
         "status": "upcoming",
         "spokenText": spokenText,
@@ -113,7 +116,12 @@ enum VoiceWakeStore {
       if let eventDate = isoFormatter.date(from: eventAtIso) ?? fallbackIso.date(from: eventAtIso) {
         let nudgeDate = eventDate.addingTimeInterval(TimeInterval(-leadMinutes * 60))
         if nudgeDate > Date() {
-          scheduleLocalNotification(id: id, title: title, body: spokenText, at: nudgeDate)
+          // An alert before midnight belongs to the day before its event.
+          let sameDay = Calendar.current.isDate(nudgeDate, inSameDayAs: eventDate)
+          let alertDays = sameDay ? daysOfWeek : daysOfWeek.map { $0 == 1 ? 7 : $0 - 1 }
+          scheduleLocalNotification(
+            id: id, title: title, body: spokenText, at: nudgeDate, repeatingOn: alertDays
+          )
         }
       }
     }
@@ -127,11 +135,31 @@ enum VoiceWakeStore {
     return titles
   }
 
-  private static func scheduleLocalNotification(id: String, title: String, body: String, at date: Date) {
+  /// Every notification ID this store can use for a reminder.
+  static func notificationIDs(_ id: String) -> [String] {
+    ["nudgilo.\(id)"] + (1...7).map { "nudgilo.\(id)-d\($0)" }
+  }
+
+  private static func scheduleLocalNotification(
+    id: String, title: String, body: String, at date: Date, repeatingOn isoWeekdays: [Int]
+  ) {
     let content = UNMutableNotificationContent()
     content.title = title
     content.body = body
     content.sound = .default
+    if !isoWeekdays.isEmpty {
+      for isoWeekday in isoWeekdays {
+        var weekly = Calendar.current.dateComponents([.hour, .minute], from: date)
+        weekly.weekday = isoWeekday % 7 + 1
+        let trigger = UNCalendarNotificationTrigger(dateMatching: weekly, repeats: true)
+        UNUserNotificationCenter.current().add(
+          UNNotificationRequest(
+            identifier: "nudgilo.\(id)-d\(isoWeekday)", content: content, trigger: trigger
+          )
+        )
+      }
+      return
+    }
     let components = Calendar.current.dateComponents(
       [.year, .month, .day, .hour, .minute, .second],
       from: date
