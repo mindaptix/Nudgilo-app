@@ -27,7 +27,6 @@ class _PermissionsScreenState extends State<PermissionsScreen>
   bool _exactAlarms = false;
   bool _microphone = false;
   bool _backgroundVoice = false;
-  bool _locationLabs = false;
   bool _requesting = false;
   AudioRecorder? _recorder;
 
@@ -66,7 +65,6 @@ class _PermissionsScreenState extends State<PermissionsScreen>
         _exactAlarms = result['exactAlarms'] == true;
         _microphone = result['microphone'] == true;
         _backgroundVoice = result['backgroundVoice'] == true;
-        _locationLabs = result['location'] == true;
       });
     } catch (_) {
       // Fallback to record package check for microphone if native channel
@@ -109,8 +107,6 @@ class _PermissionsScreenState extends State<PermissionsScreen>
             _microphone = granted;
           case 'backgroundVoice':
             _backgroundVoice = granted;
-          case 'location':
-            _locationLabs = granted;
         }
       });
       await _refreshPermissions();
@@ -226,17 +222,6 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                     value: _backgroundVoice,
                     onTap: () => _handleToggle('backgroundVoice', false),
                   ),
-                  _PermRow(
-                    icon: Icons.location_on_rounded,
-                    color: NColors.labs,
-                    bg: NColors.labsBg,
-                    title: 'Location',
-                    badge: 'LABS',
-                    subtitle: 'Optional. Try “leaving a place” nudges.',
-                    value: _locationLabs,
-                    activeColor: NColors.labs,
-                    onTap: () => _handleToggle('location', _locationLabs),
-                  ),
                 ],
               ),
             ),
@@ -293,8 +278,6 @@ class _PermRow extends StatelessWidget {
     required this.subtitle,
     required this.value,
     required this.onTap,
-    this.badge,
-    this.activeColor = NColors.brand,
   });
 
   final IconData icon;
@@ -304,8 +287,6 @@ class _PermRow extends StatelessWidget {
   final String subtitle;
   final bool value;
   final VoidCallback onTap;
-  final String? badge;
-  final Color activeColor;
 
   @override
   Widget build(BuildContext context) {
@@ -344,26 +325,6 @@ class _PermRow extends StatelessWidget {
                           style: NText.h3.copyWith(fontSize: 14.5),
                         ),
                       ),
-                      if (badge != null) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: NColors.labsBg,
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: Text(
-                            badge!,
-                            style: NText.eyebrow.copyWith(
-                              color: NColors.labs,
-                              fontSize: 8.5,
-                            ),
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                   const SizedBox(height: 2),
@@ -379,10 +340,7 @@ class _PermRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            NudgiloToggle(
-              value: value,
-              activeColor: activeColor,
-            ),
+            NudgiloToggle(value: value),
           ],
         ),
       ),

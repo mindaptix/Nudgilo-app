@@ -232,18 +232,12 @@ class MainActivity : FlutterActivity() {
     private fun currentPermissionsMap(): Map<String, Boolean> {
         val micGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        val locationGranted =
-            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED ||
-                checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
         val backgroundVoiceEnabled = micGranted && VoiceWakeService.isEnabled(this)
         return mapOf(
             "notifications" to alarms.notificationsEnabled(),
             "exactAlarms" to alarms.canScheduleExactly(),
             "microphone" to micGranted,
             "backgroundVoice" to backgroundVoiceEnabled,
-            "location" to locationGranted,
         )
     }
 
@@ -326,17 +320,6 @@ class MainActivity : FlutterActivity() {
                     pendingPermissionKey = key
                     requestPermissions(needed.toTypedArray(), SINGLE_PERMISSION_REQUEST)
                 }
-            }
-            "location" -> {
-                pendingPermissionResult = result
-                pendingPermissionKey = key
-                requestPermissions(
-                    arrayOf(
-                        Manifest.permission.ACCESS_FINE_LOCATION,
-                        Manifest.permission.ACCESS_COARSE_LOCATION,
-                    ),
-                    SINGLE_PERMISSION_REQUEST,
-                )
             }
             else -> result.success(false)
         }
