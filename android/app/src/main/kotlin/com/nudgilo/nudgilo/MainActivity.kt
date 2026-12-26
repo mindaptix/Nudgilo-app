@@ -20,6 +20,7 @@ class MainActivity : FlutterActivity() {
     private lateinit var alarms: ReminderAlarms
     private var alarmChannel: MethodChannel? = null
     private var voiceWakeChannel: MethodChannel? = null
+    private var adsChannel: MethodChannel? = null
     private var voiceReminderReceiver: BroadcastReceiver? = null
     private var notificationPermissionRequested = false
     private var pendingPermissionResult: MethodChannel.Result? = null
@@ -33,6 +34,19 @@ class MainActivity : FlutterActivity() {
             .apply { setMethodCallHandler(::handleAlarmMethod) }
         voiceWakeChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nudgilo/voice_wake")
             .apply { setMethodCallHandler(::handleVoiceWakeMethod) }
+        val ads = InterstitialAds(this)
+        adsChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nudgilo/ads").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "prepare" -> {
+                        ads.prepare(testAds = call.argument<Boolean>("testAds") ?: true)
+                        result.success(null)
+                    }
+                    "showInterstitial" -> result.success(ads.show())
+                    else -> result.notImplemented()
+                }
+            }
+        }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 when (intent?.action) {
@@ -71,6 +85,8 @@ class MainActivity : FlutterActivity() {
         alarmChannel = null
         voiceWakeChannel?.setMethodCallHandler(null)
         voiceWakeChannel = null
+        adsChannel?.setMethodCallHandler(null)
+        adsChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

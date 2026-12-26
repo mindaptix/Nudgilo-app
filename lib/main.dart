@@ -24,6 +24,7 @@ import 'services/account_session_store.dart';
 import 'services/connected_apps_store.dart';
 import 'services/device_reminder_alarms.dart';
 import 'services/foreground_reminder_alerts.dart';
+import 'services/interstitial_ads.dart';
 import 'services/local_storage.dart';
 import 'services/reminder_api.dart';
 import 'services/voice_wake_service.dart';
@@ -300,6 +301,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     }
   }
 
+  final _ads = InterstitialAds();
   final _deviceAlarms = DeviceReminderAlarms();
   final Map<String, String> _scheduledOnDevice = {};
   Future<void> _alarmQueue = Future.value();
@@ -352,6 +354,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
       },
     );
     unawaited(ConnectedAppsStore.instance.refreshGooglePreviews());
+    unawaited(_ads.prepare());
     _loadReminders();
   }
 
@@ -587,6 +590,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
             setState(() => _reminders.insertAll(0, newItems));
             _refreshForegroundAlarms();
             await _syncDeviceAlarms(newItems, requestPermissions: true);
+            unawaited(_ads.onRemindersSaved(newItems.length, _reminders));
           },
         ),
       ),
@@ -616,6 +620,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     setState(() => _reminders.insert(0, saved));
     _refreshForegroundAlarms();
     await _syncDeviceAlarms([saved], requestPermissions: true);
+    unawaited(_ads.onRemindersSaved(1, _reminders));
   }
 
   Future<bool> _addTodo(String title, DateTime day) async {

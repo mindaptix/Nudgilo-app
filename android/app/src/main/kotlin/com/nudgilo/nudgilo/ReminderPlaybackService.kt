@@ -179,6 +179,8 @@ class ReminderPlaybackService : Service() {
 
     companion object {
         private var instance: ReminderPlaybackService? = null
+        val isPlaying get() = instance != null
+
         internal fun stopReminder(id: String, atMillis: Long? = null) {
             instance?.stop(id, atMillis)
         }
