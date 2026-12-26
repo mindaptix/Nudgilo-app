@@ -21,6 +21,9 @@
 		B6FFD54C912E4B2EA62990B3 /* VoiceWakeManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6FFD54C912E4B2EA62990B2 /* VoiceWakeManager.swift */; };
 		B6FFD54C912E4B2EA62990B5 /* NudgiloShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6FFD54C912E4B2EA62990B4 /* NudgiloShortcuts.swift */; };
 		C783202B5B266736FD9DECCA /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7EDD4C4C0A3BFB72C5004118 /* Pods_RunnerTests.framework */; };
+		B6FFD54C912E4B2EA62990B7 /* InterstitialAds.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6FFD54C912E4B2EA62990B6 /* InterstitialAds.swift */; };
+		B6FFD54C912E4B2EA62990B8 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = B6FFD54C912E4B2EA62990B9 /* GoogleMobileAds */; };
+		B6FFD54C912E4B2EA62990BB /* GoogleUserMessagingPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = B6FFD54C912E4B2EA62990BC /* GoogleUserMessagingPlatform */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -75,6 +78,7 @@
 		B6FFD54C912E4B2EA62990B2 /* VoiceWakeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceWakeManager.swift; sourceTree = "<group>"; };
 		B6FFD54C912E4B2EA62990B4 /* NudgiloShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NudgiloShortcuts.swift; sourceTree = "<group>"; };
 		C78D51D417992B8A3EE9D0E7 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
+		B6FFD54C912E4B2EA62990B6 /* InterstitialAds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterstitialAds.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -91,6 +95,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
+				B6FFD54C912E4B2EA62990B8 /* GoogleMobileAds in Frameworks */,
+				B6FFD54C912E4B2EA62990BB /* GoogleUserMessagingPlatform in Frameworks */,
 				1B6E8736D63E2481D1277C6F /* Pods_Runner.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -165,6 +171,7 @@
 				B6FFD54C912E4B2EA62990B0 /* ReminderAlarms.swift */,
 				B6FFD54C912E4B2EA62990B2 /* VoiceWakeManager.swift */,
 				B6FFD54C912E4B2EA62990B4 /* NudgiloShortcuts.swift */,
+				B6FFD54C912E4B2EA62990B6 /* InterstitialAds.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -221,6 +228,8 @@
 			name = Runner;
 			packageProductDependencies = (
 				78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */,
+				B6FFD54C912E4B2EA62990B9 /* GoogleMobileAds */,
+				B6FFD54C912E4B2EA62990BC /* GoogleUserMessagingPlatform */,
 			);
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
@@ -257,6 +266,8 @@
 			mainGroup = 97C146E51CF9000F007C117D;
 			packageReferences = (
 				781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage" */,
+				B6FFD54C912E4B2EA62990BA /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
+				B6FFD54C912E4B2EA62990BD /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */,
 			);
 			productRefGroup = 97C146EF1CF9000F007C117D /* Products */;
 			projectDirPath = "";
@@ -384,6 +395,7 @@
 				B6FFD54C912E4B2EA62990B1 /* ReminderAlarms.swift in Sources */,
 				B6FFD54C912E4B2EA62990B3 /* VoiceWakeManager.swift in Sources */,
 				B6FFD54C912E4B2EA62990B5 /* NudgiloShortcuts.swift in Sources */,
+				B6FFD54C912E4B2EA62990B7 /* InterstitialAds.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 			);
@@ -752,10 +764,39 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		B6FFD54C912E4B2EA62990BA /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.13.0;
+			};
+		};
+		B6FFD54C912E4B2EA62990BD /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googleads/swift-package-manager-google-user-messaging-platform.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.1.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = FlutterGeneratedPluginSwiftPackage;
+		};
+		B6FFD54C912E4B2EA62990B9 /* GoogleMobileAds */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B6FFD54C912E4B2EA62990BA /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
+			productName = GoogleMobileAds;
+		};
+		B6FFD54C912E4B2EA62990BC /* GoogleUserMessagingPlatform */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B6FFD54C912E4B2EA62990BD /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */;
+			productName = GoogleUserMessagingPlatform;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

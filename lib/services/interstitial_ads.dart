@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/reminder.dart';
 
 /// Shows a full-screen ad after every third reminder the person saves.
-/// Android only: iOS has no AdMob app yet.
 class InterstitialAds {
   static const _channel = MethodChannel('nudgilo/ads');
   static const _countKey = 'remindersSavedSinceAd';
@@ -15,7 +14,9 @@ class InterstitialAds {
   static const _settleTime = Duration(milliseconds: 600);
 
   bool get _supported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   Future<void> prepare() async {
     if (!_supported) return;

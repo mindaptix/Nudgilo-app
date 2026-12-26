@@ -75,8 +75,14 @@ void main() {
     expect(calls.single.arguments, {'testAds': true});
   });
 
-  test('does nothing on iOS', () async {
+  test('shows an ad on iOS too', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await InterstitialAds().onRemindersSaved(3, later);
+    expect(calls.single.method, 'showInterstitial');
+  });
+
+  test('does nothing on unsupported platforms', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     final ads = InterstitialAds();
     await ads.prepare();
     await ads.onRemindersSaved(3, later);

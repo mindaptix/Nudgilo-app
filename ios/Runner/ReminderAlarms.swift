@@ -1,5 +1,4 @@
 import AVFAudio
-import CoreLocation
 import CryptoKit
 import Flutter
 import Foundation
@@ -13,12 +12,10 @@ import SwiftUI
 #endif
 
 @MainActor
-final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocationManagerDelegate {
+final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate {
   private let center = UNUserNotificationCenter.current()
   private var operation: Task<Void, Never>?
   private var prunedExpiredSounds = false
-  private var locationManager: CLLocationManager?
-  private var locationContinuation: CheckedContinuation<Bool, Never>?
 
   func register(with messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "nudgilo/alarms", binaryMessenger: messenger)
@@ -199,15 +196,12 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
       notifSettings.authorizationStatus == .ephemeral
     let alarmGranted = await alarmAuthorized(requestPermissions: false)
     let micGranted = AVAudioSession.sharedInstance().recordPermission == .granted
-    let locStatus = CLLocationManager().authorizationStatus
-    let locGranted = locStatus == .authorizedWhenInUse || locStatus == .authorizedAlways
     let backgroundVoiceGranted = VoiceWakeManager.shared.hasPermissions() && VoiceWakeStore.isEnabled
     return [
       "notifications": notifGranted,
       "exactAlarms": alarmGranted || notifGranted,
       "microphone": micGranted,
       "backgroundVoice": backgroundVoiceGranted,
-      "location": locGranted,
     ]
   }
 
@@ -251,35 +245,8 @@ final class ReminderAlarms: NSObject, UNUserNotificationCenterDelegate, CLLocati
         _ = await UIApplication.shared.open(url)
       }
       return false
-    case "location":
-      let manager = CLLocationManager()
-      let status = manager.authorizationStatus
-      if status == .notDetermined {
-        return await withCheckedContinuation { continuation in
-          locationContinuation = continuation
-          locationManager = manager
-          manager.delegate = self
-          manager.requestWhenInUseAuthorization()
-        }
-      }
-      if status == .denied || status == .restricted,
-         let url = URL(string: UIApplication.openSettingsURLString) {
-        _ = await UIApplication.shared.open(url)
-      }
-      return status == .authorizedWhenInUse || status == .authorizedAlways
     default:
       return false
-    }
-  }
-
-  nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-    let status = manager.authorizationStatus
-    guard status != .notDetermined else { return }
-    let granted = status == .authorizedWhenInUse || status == .authorizedAlways
-    Task { @MainActor in
-      locationContinuation?.resume(returning: granted)
-      locationContinuation = nil
-      locationManager = nil
     }
   }
 
